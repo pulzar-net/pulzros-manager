@@ -48,6 +48,7 @@ tags:
   - name: LAN
   - name: LoRaWAN
   - name: Devices
+  - name: Captures
 paths:
   /auth/sso:
     post:
@@ -591,21 +592,172 @@ paths:
     post:
       tags: [LAN]
       operationId: exposePort
-      summary: Expose a client's port on the uplink, or with no ip, stop
+      summary: Expose a client's port on the uplink, stop, or turn one off and on
+      description: >
+        With `ip`, expose the port to that client; with `ip` null, forget the
+        forward. With `enabled` and no `ip`, turn an existing forward off or
+        on without forgetting it (PulzrOS 0.7.22).
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [proto, port, ip]
+              required: [proto, port]
               properties:
                 proto: {enum: [tcp, udp]}
                 port: {type: integer, minimum: 1, maximum: 65535}
                 ip: {type: [string, 'null']}
                 dport: {type: integer, minimum: 1, maximum: 65535}
+                enabled: {type: boolean}
       responses:
         '200': {$ref: '#/components/responses/Done'}
+  /lan/ignore:
+    post:
+      tags: [LAN]
+      operationId: ignoreClient
+      summary: Hide a client from the client list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mac]
+              properties:
+                mac: {$ref: schemas/common.yaml#/$defs/Mac}
+      responses:
+        '200':
+          description: Hidden.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mac: {$ref: schemas/common.yaml#/$defs/Mac}
+                  ignoredAt: {$ref: schemas/common.yaml#/$defs/UnixTime}
+
+  /capture/interfaces:
+    get:
+      tags: [Captures]
+      operationId: captureInterfaces
+      summary: The interfaces a capture can be taken on
+      responses:
+        '200':
+          description: The interfaces.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  interfaces:
+                    type: array
+                    items:
+                      type: object
+                      required: [name]
+                      properties:
+                        name: {type: string}
+                        kind: {type: string}
+  /capture:
+    post:
+      tags: [Captures]
+      operationId: capture
+      summary: Capture, streamed as pcap while it runs
+      description: Nothing is stored on the gateway. The capture's id is in the X-Pulzr-Capture header.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CaptureRequest'}
+      responses:
+        '200':
+          description: The pcap byte stream, chunked.
+          headers:
+            X-Pulzr-Capture:
+              schema: {type: string}
+          content:
+            application/vnd.tcpdump.pcap:
+              schema: {type: string, format: binary}
+  /capture/start:
+    post:
+      tags: [Captures]
+      operationId: startCapture
+      summary: Start a capture to read in parts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CaptureRequest'}
+      responses:
+        '201': {$ref: '#/components/responses/Document'}
+  /capture/stop:
+    post:
+      tags: [Captures]
+      operationId: stopCapture
+      summary: Stop a capture
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CaptureId'}
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+  /capture/read:
+    post:
+      tags: [Captures]
+      operationId: readCapture
+      summary: A capture's summary, or its packets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, view]
+              properties:
+                id: {type: string}
+                view: {enum: [summary, packets]}
+                limit: {type: integer, minimum: 1}
+                hex: {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+  /capture/link:
+    post:
+      tags: [Captures]
+      operationId: captureLink
+      summary: A short-lived download link for a capture
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CaptureId'}
+      responses:
+        '200':
+          description: The link.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: string}
+                  url: {type: string}
+                  format: {const: pcap}
+                  expires: {$ref: schemas/common.yaml#/$defs/UnixTime}
+  /capture/download:
+    get:
+      tags: [Captures]
+      operationId: downloadCapture
+      summary: Download a capture by its link
+      security: []
+      parameters:
+        - {name: id, in: query, required: true, schema: {type: string}}
+        - {name: key, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: The capture.
+          content:
+            application/vnd.tcpdump.pcap:
+              schema: {type: string, format: binary}
 
   /speedtest/schedule:
     post:
@@ -823,6 +975,20 @@ paths:
         '200': {$ref: '#/components/responses/Done'}
 
 components:
+  schemas:
+    CaptureRequest:
+      type: object
+      required: [interface]
+      properties:
+        interface: {type: string}
+        filter: {type: string, description: A pcap filter expression.}
+        seconds: {type: integer, minimum: 1}
+        packets: {type: integer, minimum: 1}
+    CaptureId:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string}
   securitySchemes:
     session:
       type: apiKey

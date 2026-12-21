@@ -53,7 +53,8 @@ def test_setup_ap():
 
 def test_radios_are_clipped():
     radios = facts.radios({'detected': [
-        {'id': 'usb-1-1', 'bus': 'usb', 'state': 'free', 'label': 'Dongle\x00' + 'x' * 200, 'protocols': ['zigbee', 'x']},
+        {'id': 'usb-1-1', 'bus': 'usb', 'state': 'free', 'label': 'Dongle\x00' + 'x' * 200,
+         'protocols': ['zigbee', 'x']},
         {'id': 'usb-1-1', 'bus': 'usb', 'state': 'free'},
         {'id': 'nope', 'bus': 'usb', 'state': 'free'},
     ]})

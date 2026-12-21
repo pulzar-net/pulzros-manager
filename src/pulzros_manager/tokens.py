@@ -54,11 +54,11 @@ class Signer:
     key: Ed25519PrivateKey
 
     @classmethod
-    def generate(cls) -> 'Signer':
+    def generate(cls) -> Signer:
         return cls(Ed25519PrivateKey.generate())
 
     @classmethod
-    def from_pem(cls, pem: bytes | str) -> 'Signer':
+    def from_pem(cls, pem: bytes | str) -> Signer:
         if isinstance(pem, str):
             pem = pem.encode()
         key = serialization.load_pem_private_key(pem, password=None)

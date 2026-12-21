@@ -1,9 +1,9 @@
 from flask import Flask
+from test_manager import Hooks
 
 from pulzros_manager import claims, routes
 from pulzros_manager.manager import Manager
 from pulzros_manager.reference.store import SqliteStore
-from test_manager import Hooks
 
 
 def test_blueprint(tmp_path):

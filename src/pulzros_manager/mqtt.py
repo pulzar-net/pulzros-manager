@@ -22,8 +22,9 @@ import re
 import ssl
 import threading
 import uuid
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable
+from typing import Any
 
 import paho.mqtt.client as paho
 
@@ -39,7 +40,7 @@ READS = frozenset({'status', 'lorawan', 'backhaul', 'storage', 'firmware', 'cell
                    'all'})
 ACTIONS = frozenset({'restart-forwarder', 'detect-concentrator', 'detect-gps', 'set-lora-cellular',
                      'radio-identify', 'radio-assign', 'lan-forward', 'lan-unforward', 'lan-announce',
-                     'lan-adopted', 'lan-policy', 'lan-reserve', 'lan-address', 'lan-tunnel',
+                     'lan-adopted', 'lan-policy', 'lan-reserve', 'lan-address', 'lan-tunnel', 'lan-ignore',
                      'broker-password', 'wifi-networks', 'reboot'})
 OPS = READS | ACTIONS
 PUSH_KINDS = ('lan', 'uplinks', 'dns', 'wireless', 'ports')
@@ -99,7 +100,7 @@ def ask(broker: Broker, eui: str, op: str, timeout: float = DEFAULT_TIMEOUT, **a
     if not _EUI.match(eui):
         raise ValueError('A gateway is named by its 16-digit EUI.')
     doc = request(op, **args)
-    answers: 'queue.Queue[dict]' = queue.Queue()
+    answers: queue.Queue[dict] = queue.Queue()
     subscribed = threading.Event()
 
     def on_message(_c: Any, _u: Any, message: Any) -> None:

@@ -31,4 +31,4 @@ built with another value registers there instead.
 
 Adopting a gateway changes nothing it already has. Its settings stay. The
 manager reads them, and changes them only through the same console API a
-person uses. See [Run your own manager](reference-server.html).
+person uses. See [Run your own manager](/pulzros-manager/reference-server.html).

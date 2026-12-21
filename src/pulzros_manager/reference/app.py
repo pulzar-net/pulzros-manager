@@ -33,7 +33,7 @@ class Settings:
     broker: mqtt.Broker | None
 
     @classmethod
-    def from_env(cls) -> 'Settings':
+    def from_env(cls) -> Settings:
         env = os.environ.get
         tunnel = None
         if env('WIREGUARD_INTERFACE'):

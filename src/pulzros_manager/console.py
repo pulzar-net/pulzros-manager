@@ -18,8 +18,9 @@ import json
 import re
 import threading
 import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Callable, Mapping, Protocol
+from typing import Any, Protocol
 
 SESSION_SECONDS = 50 * 60
 SECRET_FIELDS = frozenset({'key', 'password', 'token'})

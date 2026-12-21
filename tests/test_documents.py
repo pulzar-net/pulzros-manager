@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from pulzros_manager import documents
 
@@ -36,7 +36,7 @@ def test_ports():
 
 
 def test_lan():
-    at = datetime(2026, 12, 21, tzinfo=timezone.utc)
+    at = datetime(2026, 12, 21, tzinfo=UTC)
     summary, clients = documents.lan({
         'configured': True, 'address': '192.168.10.1', 'prefix': 24,
         'clients': [{'mac': 'A8-61-0A-33-00-01', 'ip': '192.168.10.20', 'hostname': 'plc', 'online': True,
@@ -59,4 +59,5 @@ def test_console_reads():
         'present': True, 'model': 'EG25-G',
         'slots': [{'slot': 1, 'present': True, 'active': True}, {'slot': 2, 'present': False}]}}})
     assert cell['slot'] == 1 and cell['modem']['model'] == 'EG25-G'
-    assert documents.lock_status({'usb': {'ports': [{'port': '1-1', 'mode': 'locked'}]}})['usb']['ports'][0]['mode'] == 'locked'
+    lock = documents.lock_status({'usb': {'ports': [{'port': '1-1', 'mode': 'locked'}]}})
+    assert lock['usb']['ports'][0]['mode'] == 'locked'

@@ -10,7 +10,7 @@ connection; a manager never needs an open port on a gateway.
 
 The gateway calls `/api/v1/gateway-ops/*` on its manager, proving itself
 with its claim secret in the body
-([reference](api-reference.html)).
+([reference](/pulzros-manager/api-reference.html)).
 
 **Claiming.** At first boot the gateway mints a claim id, which it shows as
 a QR code, and a 32-byte secret, which never leaves it. It registers the id
@@ -67,4 +67,4 @@ gateway dialing the manager's hub, plain HTTP on the gateway's
 When a gateway cannot reach its manager, a person at the gateway reads its
 recovery challenge, `<eui>.<nonce>.<issued>`, has the manager sign it, and
 types the signature back in. An offline bundle adopts a gateway that has
-never reached its manager; see [Trust](trust.html) for whose key it needs.
+never reached its manager; see [Trust](/pulzros-manager/trust.html) for whose key it needs.

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 UPLINK = re.compile(r'^(wan(_[A-Za-z0-9_]{1,24})?|wwifi2?|wwan|usbwan)$')
@@ -355,6 +355,8 @@ def wireless(raw: Any) -> dict | None:
             'addresses': cidrs(i.get('addresses')),
             'clients': count(i.get('clients'), 0, 4096),
             'signal': count(i.get('signal'), -150, 0),
+            # A station's link rate, Mb/s.
+            'rate': number(i.get('rate'), 0, 100000),
         })
     return {'radios': radios, 'interfaces': ifaces}
 
@@ -376,7 +378,7 @@ HANDSHAKE_FRESH = 270
 def _when(value: Any) -> datetime | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
         return None
-    return datetime.fromtimestamp(value, timezone.utc)
+    return datetime.fromtimestamp(value, UTC)
 
 
 def _lan_port(value: Any) -> str | None:
@@ -406,6 +408,10 @@ def _links(value: Any) -> list:
     return out
 
 
+def _wireguard_key(value: Any) -> str | None:
+    return value if isinstance(value, str) and WIREGUARD_KEY.match(value) else None
+
+
 def tunnels(value: Any, at: datetime) -> list:
     """The WireGuard tunnels the gateway dials out to a customer's own
     servers, as of `at`, the report's time. Public keys only: the gateway
@@ -422,8 +428,8 @@ def tunnels(value: Any, at: datetime) -> list:
             'name': t['name'],
             'address': subnet(t.get('address')),
             'endpoint': endpoint if isinstance(endpoint, str) and _ENDPOINT.match(endpoint) else None,
-            'serverKey': t['serverKey'] if isinstance(t.get('serverKey'), str) and WIREGUARD_KEY.match(t['serverKey']) else None,
-            'publicKey': t['publicKey'] if isinstance(t.get('publicKey'), str) and WIREGUARD_KEY.match(t['publicKey']) else None,
+            'serverKey': _wireguard_key(t.get('serverKey')),
+            'publicKey': _wireguard_key(t.get('publicKey')),
             'internet': t.get('internet') is True,
             'reach': t.get('reach') if t.get('reach') in ('none', 'lan', 'devices') else 'none',
             'devices': [a for a in map(address, (t.get('devices') or [])[:32]) if a],
@@ -455,7 +461,9 @@ def lan(report: Any, at: datetime | None = None) -> tuple[dict | None, list]:
         # while it is off.
         'exposed': [{'proto': e.get('proto') if e.get('proto') in ('tcp', 'udp') else None,
                      'port': count(e.get('port')), 'ip': address(e.get('ip')),
-                     'dport': count(e.get('dport'))}
+                     'dport': count(e.get('dport')),
+                     # Turned off without being forgotten; absent before PulzrOS 0.7.22, which is on.
+                     'enabled': e.get('enabled') is not False}
                     for e in report.get('exposed') or [] if isinstance(e, dict)][:32],
         'forwards': [{'port': count(f.get('port'), 40000, 40015), 'ip': address(f.get('ip')),
                       'dport': count(f.get('dport'), 1, 65535), 'expiresIn': count(f.get('expiresIn'))}
@@ -464,7 +472,7 @@ def lan(report: Any, at: datetime | None = None) -> tuple[dict | None, list]:
         # Each client's traffic is a running total within this.
         'usageEpoch': report['usageEpoch'] if isinstance(report.get('usageEpoch'), str)
         and _EPOCH.match(report['usageEpoch']) else None,
-        'tunnels': tunnels(report.get('tunnels'), at or datetime.now(timezone.utc)),
+        'tunnels': tunnels(report.get('tunnels'), at or datetime.now(UTC)),
     }
     clients = []
     for c in (report.get('clients') or [])[:MAX_CLIENTS]:
@@ -492,6 +500,8 @@ def lan(report: Any, at: datetime | None = None) -> tuple[dict | None, list]:
             'lease_expires': _when(c.get('leaseExpires')),
             'traffic': _traffic(c.get('traffic')),
             'services': services(c.get('services')),
+            # Hidden from the client list by a person (lan-ignore).
+            'ignored_at': _when(c.get('ignoredAt')),
         })
     return summary, clients
 

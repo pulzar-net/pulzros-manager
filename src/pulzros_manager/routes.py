@@ -8,7 +8,7 @@ already on Flask adds its own routes beside these on the same prefix.
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 from flask import Blueprint, jsonify, request
 

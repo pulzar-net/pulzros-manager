@@ -17,7 +17,7 @@ and any manager, and the code a manager needs to keep it.
   - `gateway.yaml` (OpenAPI 3.1) for the gateway's console API, as a manager calls it;
   - `schemas/`, the JSON Schemas all three share.
 
-  PulzrOS is checked against it; see [Versioning](versioning.html).
+  PulzrOS is checked against it; see [Versioning](/pulzros-manager/versioning.html).
 - **The Python package** `pulzros-manager`:
 
   | Module | What it covers |
