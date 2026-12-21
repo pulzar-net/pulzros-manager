@@ -1,0 +1,479 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://oss.pulzr.net/pulzros-manager/schemas/facts.yaml
+title: A gateway's report
+description: >
+  What a gateway states about itself, every six hours and after any change
+  worth saying. Every key is optional and a manager ignores keys it does not
+  know. A gateway may state facts about itself. It never states who owns it,
+  what it is called, or where a person is sent to reach it; a manager derives
+  how it reaches the internet from these readings rather than taking a word
+  for it.
+$defs:
+  Report:
+    allOf:
+      - $ref: claims.yaml#/$defs/Proof
+      - type: object
+        required: [facts]
+        properties:
+          facts: {$ref: '#/$defs/Facts'}
+
+  Facts:
+    type: object
+    properties:
+      board: {type: string, description: The board id the image was built for.}
+      osVersion: {type: string}
+      system: {$ref: '#/$defs/System'}
+      modemPresent: {type: boolean}
+      modemModel: {type: string}
+      modemKind:
+        description: >
+          How the modem is driven: qmi, mbim or at through ModemManager; hilink
+          or tether for a USB Ethernet modem, which has no SIM the gateway can
+          read. Empty when there is no modem.
+        enum: [qmi, mbim, at, hilink, tether, '']
+      simIccid:
+        description: The SIM in use, empty when none can be read.
+        anyOf:
+          - $ref: common.yaml#/$defs/Iccid
+          - const: ''
+      simSlots:
+        description: Each SIM holder, only from a modem with more than one.
+        anyOf:
+          - type: 'null'
+          - type: array
+            minItems: 2
+            maxItems: 4
+            items: {$ref: '#/$defs/SimSlot'}
+      wiredUsable:
+        description: Whether a wired uplink can carry the management tunnel now.
+        type: boolean
+      wiredRouters:
+        description: The routers at the end of each wired uplink.
+        type: array
+        maxItems: 8
+        items:
+          type: object
+          properties:
+            iface: {$ref: common.yaml#/$defs/Uplink}
+            address: {$ref: common.yaml#/$defs/Ipv4}
+            mac: {$ref: common.yaml#/$defs/Mac}
+      tunnelVia:
+        description: Which kind of uplink the management tunnel is on.
+        enum: [wired, wifi, cellular, none]
+      tunnelState:
+        description: The management tunnel, as the gateway sees it.
+        type: string
+      wifi:
+        description: The Wi-Fi uplink's network, when there is one.
+        anyOf:
+          - type: 'null'
+          - type: object
+            properties:
+              ssid: {type: string, maxLength: 32}
+      wifiUplink:
+        description: The Wi-Fi uplink's state, none without one, unchecked when it could not be read.
+        type: string
+      activeUplink:
+        anyOf:
+          - $ref: common.yaml#/$defs/Uplink
+          - const: ''
+      consolePort: {type: integer, minimum: 1, maximum: 65535}
+      consoleScheme: {enum: [http, https]}
+      tunnelConsolePort:
+        description: >
+          A plain-HTTP console port reachable only inside the management
+          tunnel, which already encrypts everything in it.
+        type: integer
+        minimum: 1
+        maximum: 65535
+      sshPort: {type: integer, minimum: 1, maximum: 65535}
+      sshHostKey:
+        description: >
+          The gateway's SSH host key, `<type> <base64>`, for its manager to pin.
+          This report is authenticated by the claim secret, a better
+          introduction than trusting whatever answers first.
+        type: string
+      sshCa:
+        description: Whether sshd accepts the manager's SSH certificates naming this gateway.
+        type: boolean
+      apply:
+        description: 1 when the gateway applies settings with confirm and roll back (pulzr-apply).
+        enum: [0, 1]
+      consoleCsr:
+        description: >
+          A certificate request for the console's TLS name, base64 DER. The
+          manager may answer with `consoleCertificate`.
+        type: string
+        maxLength: 4096
+        pattern: '^[A-Za-z0-9+/=]+$'
+      consoleCertificate:
+        description: The console certificate the gateway serves, by fingerprint; null for its own.
+        anyOf:
+          - type: 'null'
+          - type: object
+            properties:
+              fingerprint: {type: string, pattern: '^[0-9a-f]{64}$'}
+      listening:
+        description: Which management ports listen on an address other than loopback.
+        type: array
+        items: {enum: [22, 23, 80, 443, 8080, 8443]}
+      setupAp:
+        description: >
+          The setup access point's network and passphrase, so the person at the
+          gateway can be told them if its uplink never comes back. false: this
+          gateway cannot raise one. null: it could not be read this time.
+        anyOf:
+          - type: 'null'
+          - const: false
+          - type: object
+            required: [ssid, key]
+            properties:
+              ssid: {type: string, minLength: 1, maxLength: 32}
+              key: {type: string, pattern: '^[A-Za-z0-9]{8,63}$'}
+      speedtest:
+        description: The last test of each kind on each uplink.
+        anyOf:
+          - type: 'null'
+          - type: array
+            maxItems: 16
+            items: {$ref: '#/$defs/SpeedTest'}
+      rakPower: {anyOf: [{type: 'null'}, {$ref: '#/$defs/RakPower'}]}
+      stats: {$ref: '#/$defs/Stats'}
+      addons: {anyOf: [{type: 'null'}, {$ref: '#/$defs/Addons'}]}
+      radios: {anyOf: [{type: 'null'}, {$ref: '#/$defs/Radios'}]}
+      thread: {anyOf: [{type: 'null'}, {$ref: '#/$defs/Thread'}]}
+      lock: {anyOf: [{type: 'null'}, {$ref: '#/$defs/LockFacts'}]}
+
+  System:
+    description: >
+      pulzr-gateway-facts, one string each, at most 64 characters. Keys
+      keep their ParkezeOS spelling.
+    type: object
+    properties:
+      parkeze_version: {type: string}
+      parkeze_build: {type: string}
+      openwrt: {type: string}
+      board: {type: string}
+      uptime: {type: string, pattern: '^[0-9]+$'}
+      wan_ip: {type: string}
+      cellular_ip: {type: string}
+      tunnel_ip: {type: string}
+      concentrator: {type: string}
+      bluetooth: {enum: ['on', 'off']}
+      features:
+        description: >
+          What the image was built to be, comma separated: lorawan, gnss,
+          bluetooth, cellular, wifi, lan, dns, failover, speedtest, apply,
+          modbus, zigbee, zwave, matter, thread, lock. A router is an image
+          without lorawan.
+        type: string
+      wifi_bands: {type: string, description: 'Its Wi-Fi radios'' bands, such as 2g,5g.'}
+      capabilities: {type: string, description: What its add-ons can do for a codec, comma separated.}
+    additionalProperties: {type: string, maxLength: 64}
+
+  SimSlot:
+    type: object
+    required: [slot]
+    properties:
+      slot: {type: integer, minimum: 1, maximum: 9}
+      present: {type: boolean}
+      iccid: {anyOf: [{$ref: common.yaml#/$defs/Iccid}, {type: 'null'}]}
+      active: {type: boolean}
+
+  SpeedTest:
+    type: object
+    required: [at, test]
+    properties:
+      at: {$ref: common.yaml#/$defs/UnixTime}
+      test:
+        description: direct, from the uplink to a public server; tunnel, through the management tunnel to the manager.
+        enum: [direct, tunnel]
+      iface: {$ref: common.yaml#/$defs/Uplink}
+      kind: {$ref: common.yaml#/$defs/UplinkKind}
+      metered: {type: boolean}
+      device: {$ref: common.yaml#/$defs/Device}
+      via: {enum: [wired, wifi]}
+      server: {type: string, maxLength: 80}
+      secure: {type: boolean}
+      downloadMbps: {type: number, minimum: 0, maximum: 100000}
+      uploadMbps: {type: number, minimum: 0, maximum: 100000}
+      pingMs: {type: number, minimum: 0, maximum: 60000}
+      jitterMs: {type: number, minimum: 0, maximum: 60000}
+      error: {type: string, maxLength: 120}
+
+  RakPower:
+    description: A RAK power board's serial port, watchdog and battery, on gateways that have one.
+    type: object
+    properties:
+      running: {type: boolean}
+      updatedAgo: {type: integer, minimum: 0}
+      port:
+        type: object
+        properties:
+          state: {enum: [open, closed, absent, error]}
+          device: {type: string, maxLength: 32}
+          error: {type: string, maxLength: 120}
+      watchdog:
+        type: object
+        properties:
+          state: {enum: [starting, fed, failing, absent]}
+          fedAgo: {type: integer, minimum: 0}
+          failures: {type: integer, minimum: 0}
+          error: {type: string, maxLength: 120}
+      battery:
+        type: object
+        properties:
+          state: {enum: [starting, ok, absent, unanswered, error]}
+          readAgo: {type: integer, minimum: 0}
+          voltage: {type: number}
+          healthPercent: {type: number}
+          remainingPercent: {type: number}
+          remaining: {type: number}
+          fullCharge: {type: number}
+          error: {type: string, maxLength: 120}
+
+  Stats:
+    description: Gauges and counters for the manager's metrics.
+    type: object
+    properties:
+      cpuPercent: {type: number, minimum: 0, maximum: 100}
+      memoryUsedPercent: {type: number, minimum: 0, maximum: 100}
+      temperatureC: {type: number, minimum: -60, maximum: 200}
+      storageUsedPercent: {type: number, minimum: 0, maximum: 100}
+      bufferDepth: {type: number, minimum: 0}
+      signalDbm:
+        type: object
+        properties:
+          wifi: {type: number, minimum: -150, maximum: 0}
+          cellular: {type: number, minimum: -150, maximum: 0}
+      traffic:
+        description: Bytes since boot per kind of uplink.
+        type: object
+        additionalProperties:
+          type: object
+          properties:
+            rxBytes: {type: number, minimum: 0}
+            txBytes: {type: number, minimum: 0}
+
+  AddonName:
+    type: string
+    pattern: '^[a-z0-9][a-z0-9-]{0,40}$'
+
+  Addons:
+    description: The add-ons wanted, refused and installed, and the overlay space free for more.
+    type: object
+    properties:
+      wanted:
+        type: array
+        maxItems: 16
+        items: {$ref: '#/$defs/AddonName'}
+      deny:
+        description: Feature words the gateway refuses to install for.
+        type: array
+        maxItems: 16
+        items: {type: string, pattern: '^[a-z0-9-]{1,24}$'}
+      items:
+        type: object
+        maxProperties: 16
+        propertyNames: {$ref: '#/$defs/AddonName'}
+        additionalProperties: {$ref: '#/$defs/Addon'}
+      free: {type: integer, minimum: 0, description: Bytes free on the overlay.}
+
+  Addon:
+    type: object
+    properties:
+      state: {enum: [installed, downloading, installing, removing, reverted, failed, pending-restore, unavailable]}
+      version: {type: string}
+      builtIn: {type: boolean}
+      health: {enum: [ok, idle, failing]}
+      since: {type: [integer, string]}
+      error: {type: string, maxLength: 300}
+
+  Radios:
+    description: Radios, modems and other USB devices plugged in (pulzr-radios facts).
+    type: object
+    required: [detected]
+    properties:
+      detected:
+        type: array
+        maxItems: 32
+        items: {$ref: '#/$defs/Radio'}
+      modems:
+        type: array
+        maxItems: 8
+        items: {$ref: '#/$defs/Modem'}
+      usb:
+        type: array
+        maxItems: 16
+        items: {$ref: '#/$defs/UsbDevice'}
+      networks:
+        description: The Zigbee and Z-Wave networks each radio carries, as their bridges report them.
+        type: array
+        maxItems: 8
+        items:
+          type: object
+          required: [radio]
+          properties:
+            radio: {$ref: common.yaml#/$defs/RadioId}
+
+  Radio:
+    type: object
+    required: [id, bus, state]
+    properties:
+      id: {$ref: common.yaml#/$defs/RadioId}
+      bus: {enum: [usb, uart, lan]}
+      state: {enum: [free, unidentified, in-use, missing, unsupported, failed]}
+      port: {type: string, maxLength: 64}
+      path: {type: string, maxLength: 64}
+      adapter: {type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$'}
+      label: {type: string, maxLength: 120}
+      protocol: {$ref: '#/$defs/RadioProtocol'}
+      protocols:
+        type: array
+        items: {$ref: '#/$defs/RadioProtocol'}
+      ncp: {enum: [ezsp, znp, deconz, zwave-serial, spinel, hci]}
+      firmware: {type: string, maxLength: 64}
+      ezsp: {type: integer, minimum: 0, maximum: 255}
+      chip: {type: string, maxLength: 64}
+      address: {type: string, maxLength: 64}
+      usb: {$ref: '#/$defs/UsbIds'}
+      probe: {enum: [ok, no-answer, unavailable, not-allowed, error]}
+      use:
+        description: What a person handed the radio to instead of probing it.
+        enum: [modbus]
+
+  RadioProtocol:
+    enum: [zigbee, zwave, thread, ble]
+
+  UsbIds:
+    type: object
+    properties:
+      vid: {type: string, pattern: '^[0-9a-f]{4}$'}
+      pid: {type: string, pattern: '^[0-9a-f]{4}$'}
+      manufacturer: {type: string, maxLength: 128}
+      product: {type: string, maxLength: 128}
+      serial: {type: string, maxLength: 128}
+
+  Modem:
+    type: object
+    required: [id, kind]
+    properties:
+      id: {$ref: common.yaml#/$defs/RadioId}
+      kind: {enum: [mbim, vendor, acm, mode-switch, ethernet, iphone]}
+      label: {type: string, maxLength: 120}
+      port: {type: string, maxLength: 64}
+      driver: {type: string, pattern: '^[a-z0-9_-]{1,32}$'}
+      usb: {$ref: '#/$defs/UsbIds'}
+
+  UsbDevice:
+    type: object
+    required: [id, usb]
+    properties:
+      id: {$ref: common.yaml#/$defs/RadioId}
+      usb: {$ref: '#/$defs/UsbIds'}
+      label: {type: string, maxLength: 120}
+      port: {type: string, maxLength: 64}
+      driver: {type: string, pattern: '^[a-z0-9_-]{1,32}$'}
+      router:
+        description: A USB network device's next hop, a private IPv4 address.
+        $ref: common.yaml#/$defs/Ipv4
+
+  Thread:
+    description: >
+      pulzr-thread status --brief. Keys are snake_case on the wire, as the
+      OpenThread agent names them.
+    type: object
+    required: [agent]
+    properties:
+      enabled: {type: boolean}
+      radio: {$ref: common.yaml#/$defs/RadioId}
+      agent: {enum: [running, stopped]}
+      role: {enum: [disabled, detached, child, router, leader]}
+      ext_address: {type: string, pattern: '^[0-9a-f]{16}$'}
+      rloc16: {type: string, pattern: '^[0-9a-f]{4}$'}
+      dataset:
+        type: object
+        properties:
+          dataset_id: {type: string, pattern: '^[0-9a-f]{16}$'}
+          ext_pan_id: {type: string, pattern: '^[0-9a-f]{16}$'}
+          channel: {type: integer}
+      routers: {type: integer}
+      border_routers: {type: integer}
+      children: {type: integer}
+      rcp: {type: string, maxLength: 64}
+
+  LockFacts:
+    description: What the USB, Ethernet and SIM lock is set to, and what it kept off recently.
+    type: object
+    properties:
+      usb:
+        type: object
+        properties:
+          locked: {type: integer, minimum: 0, maximum: 999}
+          'off': {type: integer, minimum: 0, maximum: 999}
+          allow: {type: integer, minimum: 0, maximum: 999}
+      ethernet:
+        type: object
+        properties:
+          locked: {type: integer, minimum: 0, maximum: 999}
+      sim:
+        type: object
+        properties:
+          pinned: {type: boolean}
+          state: {enum: [unpinned, absent, ok, mismatch]}
+      blocked:
+        type: array
+        items:
+          type: object
+          required: [at, kind]
+          properties:
+            at: {$ref: common.yaml#/$defs/UnixTime}
+            kind: {enum: [usb, ethernet, sim]}
+            port: {type: string, maxLength: 32}
+            id: {type: string, maxLength: 64}
+            label: {type: string, maxLength: 64}
+
+  Answer:
+    description: >
+      The manager's answer to a report. Each directive makes the gateway do one
+      fixed thing; none carries a command.
+    type: object
+    required: [state, eui]
+    properties:
+      state: {const: adopted}
+      eui: {$ref: common.yaml#/$defs/Eui}
+      backhaul:
+        description: What the manager concluded the gateway's backhaul is. Ethernet and Wi-Fi are sticky.
+        enum: [ethernet, wifi, cellular, mesh, null]
+      network:
+        description: What the manager made of the routers and the public side, for the gateway's Ports page.
+        type: object
+        properties:
+          via: {anyOf: [{$ref: common.yaml#/$defs/Uplink}, {type: 'null'}]}
+          publicAddress: {anyOf: [{$ref: common.yaml#/$defs/IpAddress}, {type: 'null'}]}
+          provider:
+            anyOf:
+              - type: 'null'
+              - type: object
+                properties:
+                  name: {type: string}
+          routers:
+            description: Router makers by MAC.
+            type: object
+            additionalProperties: {type: string}
+      brokerPassword:
+        description: A new broker password waits; fetch it with broker-password.
+        const: rotate
+      wifiNetworks:
+        description: The revision of the Wi-Fi networks this gateway may have; fetch them when it differs.
+        type: string
+        pattern: '^[0-9a-f]{16}$'
+      consoleCertificate:
+        description: A certificate for the report's consoleCsr, base64 DER, to install and report again.
+        type: string
+      simProof:
+        description: >
+          An address to fetch over the modem's own interface, proving which SIM
+          is in it, then report again.
+        type: string
+        format: uri

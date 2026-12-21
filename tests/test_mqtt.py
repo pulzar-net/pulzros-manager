@@ -1,0 +1,34 @@
+import json
+
+import pytest
+
+from pulzros_manager import mqtt
+
+EUI = '9483c4fffe18a2b0'
+
+
+def test_requests():
+    doc = mqtt.request('lan-policy', mac='a8:61:0a:33:00:01', policy='internet')
+    assert doc['op'] == 'lan-policy' and len(doc['id']) == 32
+    with pytest.raises(ValueError):
+        mqtt.request('exec', command='reboot')
+    with pytest.raises(ValueError):
+        mqtt.request('status', id='mine')
+
+
+def test_pushes(example):
+    push = mqtt.parse_push(f'parkeze/gateway/{EUI.upper()}/mgmt/response', json.dumps(example('push-uplinks.json')))
+    assert push.eui == EUI and push.kind == 'uplinks' and push.at == 1797600000
+    answer = json.dumps({'id': 'abc', 'ok': True, 'result': {}})
+    assert mqtt.parse_push(f'parkeze/gateway/{EUI}/mgmt/response', answer) is None
+    assert mqtt.parse_push(f'parkeze/gateway/{EUI}/mgmt/request', json.dumps(example('push-uplinks.json'))) is None
+    assert mqtt.parse_push('parkeze/gateway/zz/mgmt/response', json.dumps(example('push-uplinks.json'))) is None
+    assert mqtt.parse_push(f'parkeze/gateway/{EUI}/mgmt/response', b'\xff') is None
+    bad_kind = example('push-uplinks.json') | {'push': 'secrets'}
+    assert mqtt.parse_push(f'parkeze/gateway/{EUI}/mgmt/response', json.dumps(bad_kind)) is None
+
+
+def test_state():
+    assert mqtt.parse_state(f'parkeze/gateway/{EUI}/mgmt/state', b'') == (EUI, None)
+    assert mqtt.parse_state(f'parkeze/gateway/{EUI}/mgmt/state', b'{"lan": {}}') == (EUI, {'lan': {}})
+    assert mqtt.parse_state(f'parkeze/gateway/{EUI}/mgmt/state', b'[]') is None

@@ -1,0 +1,11 @@
+{
+  "id": "push",
+  "ok": true,
+  "push": "dns",
+  "at": 1797600000,
+  "result": {
+    "upstream": {"mode": "auto", "servers": ["192.168.8.1", "2001:db8::1"]},
+    "hosts": [{"name": "plc.lan", "ip": "192.168.10.20"}],
+    "rebind": {"protection": true, "allowed": ["example.net"]}
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "push",
+  "ok": true,
+  "push": "uplinks",
+  "at": 1797600000,
+  "result": {
+    "order": ["wan", "wwifi"],
+    "active": "wan",
+    "tracking": {"ips": ["1.1.1.1", "8.8.8.8"], "interval": 5, "down": 3, "up": 3},
+    "uplinks": [
+      {"iface": "wan", "kind": "ethernet", "metered": false, "up": true, "device": "eth0", "tracked": true, "state": "online", "since": 1797513600},
+      {"iface": "wwifi", "kind": "wifi", "metered": false, "up": false, "device": "wlan0", "tracked": true, "state": "down", "since": 1797513600}
+    ]
+  }
+}

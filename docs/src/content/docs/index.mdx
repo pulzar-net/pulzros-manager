@@ -1,0 +1,26 @@
+---
+title: pulzros-manager
+description: Manage PulzrOS gateways. The protocol a gateway speaks to its manager, a Python library built on it, and a small reference server.
+template: splash
+---
+
+import { Hero, Features } from '@pulzr/docs-theme/components';
+
+<Hero
+	title="pulzros-manager"
+	tagline="The protocol a PulzrOS gateway speaks to whatever manages it, written down as OpenAPI and AsyncAPI, and a Python library with every piece of a manager that must not differ between managers."
+	actions={[
+		{ text: 'Introduction', link: '/pulzros-manager/introduction.html' },
+		{ text: 'API reference', link: '/pulzros-manager/api-reference.html', variant: 'minimal' },
+		{ text: 'GitHub', link: 'https://github.com/pulzar-net/pulzros-manager', variant: 'minimal' },
+	]}
+/>
+
+<Features
+	items={[
+		{ title: 'A gateway alone', body: 'PulzrOS needs no manager. Its own console holds every setting.', link: '/pulzros-manager/alone.html' },
+		{ title: 'Your own manager', body: 'A reference server on SQLite adopts gateways, hands them a broker login and runs their tunnel.', link: '/pulzros-manager/reference-server.html' },
+		{ title: 'Build on the library', body: 'Claims, reports, tokens, MQTT and the console client, with your storage and your decisions plugged in.', mark: 'python', link: '/pulzros-manager/build-a-manager.html' },
+		{ title: 'One spec', body: 'Gateway to manager over HTTPS, the MQTT management channel, and the gateway console API, versioned together.', link: '/pulzros-manager/protocol.html' },
+	]}
+/>

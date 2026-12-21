@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pulzros-manager"
+version = "0.1.0"
+description = "Manage PulzrOS gateways: the gateway management protocol, its spec, and the pieces of a manager built on it"
+license = "MIT"
+requires-python = ">=3.11"
+readme = "README.md"
+authors = [{name = "Pulzar LLC"}]
+keywords = ["pulzros", "openwrt", "gateway", "iot", "fleet", "mqtt"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Networking",
+]
+# The claims, facts, documents and manager modules need nothing; each other
+# module names its extra.
+dependencies = []
+
+[project.optional-dependencies]
+tokens = ["cryptography>=44"]
+mqtt = ["paho-mqtt>=2.1,<3"]
+console = ["requests>=2.31"]
+flask = ["flask>=3.0"]
+reference = ["pulzros-manager[tokens,mqtt,console,flask]"]
+test = ["pulzros-manager[reference]", "pytest", "jsonschema>=4.20", "referencing", "pyyaml", "openapi-spec-validator>=0.7"]
+
+[project.urls]
+Homepage = "https://oss.pulzr.net/pulzros-manager/"
+Source = "https://github.com/pulzar-net/pulzros-manager"
+Issues = "https://github.com/pulzar-net/pulzros-manager/issues"
+
+[project.scripts]
+pulzros-manager = "pulzros_manager.reference.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pulzros_manager = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"

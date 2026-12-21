@@ -1,0 +1,257 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://oss.pulzr.net/pulzros-manager/schemas/claims.yaml
+title: Claims, adoption and the tunnel
+$defs:
+  Proof:
+    description: >
+      The claim secret, presented with the claim's id. Every call a gateway
+      makes after registering carries it in the body.
+    type: object
+    required: [claimId, secret]
+    properties:
+      claimId: {$ref: common.yaml#/$defs/ClaimId}
+      secret: {$ref: common.yaml#/$defs/ClaimSecret}
+
+  Register:
+    description: A gateway announcing a claim. Grants nothing.
+    type: object
+    required: [claimId, commitment, eui]
+    properties:
+      claimId: {$ref: common.yaml#/$defs/ClaimId}
+      commitment: {$ref: common.yaml#/$defs/Commitment}
+      eui: {$ref: common.yaml#/$defs/Eui}
+      serial: {type: string}
+      board: {type: string, description: The board id the image was built for.}
+      version: {type: string, description: The PulzrOS version.}
+      simIccid:
+        description: The SIM in the gateway's modem, empty when there is none.
+        type: string
+
+  Registered:
+    type: object
+    required: [claimId, state]
+    properties:
+      claimId: {$ref: common.yaml#/$defs/ClaimId}
+      state: {$ref: '#/$defs/ClaimState'}
+
+  ClaimState:
+    type: string
+    enum: [pending, adopted, collected]
+
+  Pending:
+    type: object
+    required: [state]
+    properties:
+      state: {const: pending}
+
+  Collected:
+    description: >
+      The bundle was collected more than ten minutes ago, by a poll whose
+      answer may never have arrived. Its broker password must be reissued.
+    type: object
+    required: [state, error]
+    properties:
+      state: {const: collected}
+      error: {type: string}
+
+  Bundle:
+    description: >
+      Everything a gateway needs to be managed, collected once by the poll
+      that finds it adopted. The management tunnel is not in it: the gateway
+      enrols its own key afterwards.
+    type: object
+    required: [state, eui, recoveryPublicKey, mqtt]
+    properties:
+      state: {const: adopted}
+      eui: {$ref: common.yaml#/$defs/Eui}
+      org:
+        description: The owner's name as the manager shows it. Informational.
+        type: [string, 'null']
+      recoveryPublicKey:
+        description: >
+          The manager's Ed25519 public key, PEM. The gateway trusts it for
+          console sign-in tokens and recovery answers from then on, and refuses
+          a bundle without one.
+        type: string
+      mqtt: {$ref: '#/$defs/MqttLogin'}
+
+  MqttLogin:
+    type: object
+    required: [host]
+    properties:
+      host: {type: string, description: 'The broker, reached on 8883 over TLS.'}
+      topicPrefix:
+        description: The LoRaWAN packet forwarder's topic prefix (a region, such as us915_0).
+        type: [string, 'null']
+      username: {type: [string, 'null']}
+      password: {type: [string, 'null']}
+
+  AdoptByCode:
+    description: The older path, a gateway adopting itself with a single-use code.
+    type: object
+    required: [code, eui]
+    properties:
+      code: {type: string}
+      eui: {$ref: common.yaml#/$defs/Eui}
+
+  Enroll:
+    allOf:
+      - $ref: '#/$defs/Proof'
+      - type: object
+        required: [publicKey]
+        properties:
+          publicKey: {$ref: common.yaml#/$defs/WireguardKey}
+
+  Tunnel:
+    description: The gateway's end of the management tunnel. Nothing in it is secret.
+    type: object
+    required: [address, endpoint, hubPublicKey, hubAddress]
+    properties:
+      address: {type: string, description: 'The gateway''s tunnel address, a.b.c.d/32.'}
+      endpoint: {type: string, description: 'host:port of the hub.'}
+      hubPublicKey: {$ref: common.yaml#/$defs/WireguardKey}
+      hubAddress: {$ref: common.yaml#/$defs/Ipv4}
+
+  QrPayload:
+    description: >
+      What the gateway's QR code says. Registered: `<manager>/adopt#<claimId>`.
+      Never online: `<manager>/adopt#o1.<claimId>.<eui>.<commitment[:24]>.<board>`,
+      enough for the manager to create the claim from the scan alone; the
+      gateway's first poll upgrades the commitment to the full hash.
+    type: string
+    pattern: '^https?://[^#]+/adopt#([0-9A-HJ-NP-TV-Z]{4}-[0-9A-HJ-NP-TV-Z]{4}-[0-9A-HJ-NP-TV-Z]{4}|o1\.[0-9A-HJ-NP-TV-Z-]{14}\.[0-9a-f]{16}\.[0-9a-f]{24}\.[A-Za-z0-9_.-]+)$'
+
+  BrokerPassword:
+    allOf:
+      - $ref: '#/$defs/Proof'
+      - type: object
+        properties:
+          confirm:
+            description: Present on the second call, once the broker has taken the new password.
+            type: boolean
+
+  ConsoleSignin:
+    allOf:
+      - $ref: '#/$defs/Proof'
+      - type: object
+        properties:
+          code: {type: string, description: On a poll, the code the start answered with.}
+
+  Syslog:
+    allOf:
+      - $ref: '#/$defs/Proof'
+      - type: object
+        required: [lines]
+        properties:
+          lines:
+            type: array
+            maxItems: 500
+            items:
+              type: object
+              required: [msg]
+              properties:
+                t: {$ref: common.yaml#/$defs/UnixTime}
+                l:
+                  description: The syslog level.
+                  enum: [emerg, alert, crit, err, warning, notice, info, debug]
+                tag: {type: string}
+                msg: {type: string}
+          dropped:
+            description: Lines the gateway did not send, over its own rate limit.
+            type: integer
+            minimum: 0
+
+  SyslogStored:
+    type: object
+    required: [stored, refused]
+    properties:
+      stored: {type: integer, minimum: 0}
+      refused: {type: integer, minimum: 0}
+
+  RadiosOnly:
+    allOf:
+      - $ref: '#/$defs/Proof'
+      - type: object
+        required: [radios]
+        properties:
+          radios: {$ref: facts.yaml#/$defs/Radios}
+
+  LockOnly:
+    allOf:
+      - $ref: '#/$defs/Proof'
+      - type: object
+        required: [lock]
+        properties:
+          lock: {$ref: facts.yaml#/$defs/LockFacts}
+
+  RadioBackup:
+    allOf:
+      - $ref: '#/$defs/Proof'
+      - type: object
+        required: [radio, backup]
+        properties:
+          radio: {$ref: common.yaml#/$defs/RadioId}
+          backup:
+            description: The radio's own backup, as its stack writes it; versioned by `v`.
+            type: object
+            required: [v]
+
+  WifiNetworks:
+    description: The networks this gateway may join, with their secrets. Never cached.
+    type: object
+    required: [revision, networks]
+    properties:
+      revision:
+        description: 16 hex digits that change when any of these networks or the list changes. Never derived from a secret.
+        type: string
+        pattern: '^[0-9a-f]{16}$'
+      networks:
+        type: array
+        items: {$ref: '#/$defs/WifiNetwork'}
+
+  WifiNetwork:
+    type: object
+    required: [ssid, security]
+    properties:
+      id: {type: string}
+      ssid: {type: string, minLength: 1, maxLength: 32}
+      security:
+        description: OpenWrt's encryption word, psk2, sae, none or eap among them.
+        type: string
+      hidden: {type: boolean}
+      key: {type: string, description: The passphrase, for a PSK network.}
+      eap:
+        type: object
+        properties:
+          method: {type: string}
+          phase2: {type: [string, 'null']}
+          identity: {type: [string, 'null']}
+          anonymousIdentity: {type: [string, 'null']}
+          password: {type: [string, 'null']}
+          certHash: {type: [string, 'null']}
+          certSubject: {type: [string, 'null']}
+
+  WifiSave:
+    allOf:
+      - $ref: '#/$defs/Proof'
+      - type: object
+        required: [network]
+        properties:
+          network: {$ref: '#/$defs/WifiNetwork'}
+          by:
+            description: Who was signed in at the gateway, in its own words.
+            type: string
+
+  WifiSaved:
+    type: object
+    required: [id, saved]
+    properties:
+      id: {type: string}
+      saved: {enum: [added, granted, kept]}
+
+  TunnelTest:
+    allOf:
+      - $ref: '#/$defs/Proof'
+      - type: object
+        properties:
+          seconds: {type: integer, minimum: 1, maximum: 60, default: 10}

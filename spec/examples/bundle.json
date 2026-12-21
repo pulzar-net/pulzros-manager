@@ -1,0 +1,12 @@
+{
+  "state": "adopted",
+  "eui": "9483c4fffe18a2b0",
+  "org": "Example Parking",
+  "recoveryPublicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n-----END PUBLIC KEY-----\n",
+  "mqtt": {
+    "host": "mqtt.example.net",
+    "topicPrefix": "us915_0",
+    "username": "9483c4fffe18a2b0",
+    "password": "Zt0nV9cQx3Lk7aWm2pR8sY4uE6hJ1gB5"
+  }
+}

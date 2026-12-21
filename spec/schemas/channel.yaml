@@ -1,0 +1,472 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://oss.pulzr.net/pulzros-manager/schemas/channel.yaml
+title: The MQTT management channel
+$defs:
+  Request:
+    description: >
+      One operation, by name, from the closed list the gateway's firmware
+      carries. There is no operation that runs what it is handed.
+    type: object
+    required: [id, op]
+    properties:
+      id:
+        description: Repeated in the answer. The gateway keeps A-Z, a-z, 0-9, dot, underscore and dash, 64 at most.
+        type: string
+        pattern: '^[A-Za-z0-9._-]{1,64}$'
+      op: {$ref: '#/$defs/Op'}
+      allow:
+        description: set-lora-cellular's one argument.
+        type: boolean
+    additionalProperties:
+      description: The operation's own arguments (ip, port, seconds, mac, policy, name, radio, use, ...).
+
+  Op:
+    enum:
+      # reads
+      - status
+      - lorawan
+      - backhaul
+      - storage
+      - firmware
+      - cellular
+      - gps
+      - lan
+      - dns
+      - uplinks
+      - wireless
+      - ports
+      - speedtest
+      - rak-power
+      - addons
+      - radios
+      - thread
+      - all
+      # actions
+      - restart-forwarder
+      - detect-concentrator
+      - detect-gps
+      - set-lora-cellular
+      - radio-identify
+      - radio-assign
+      - lan-forward
+      - lan-unforward
+      - lan-announce
+      - lan-adopted
+      - lan-policy
+      - lan-reserve
+      - lan-address
+      - lan-tunnel
+      - broker-password
+      - wifi-networks
+      - reboot
+
+  Response:
+    description: >
+      The answer to a request, at most 8 KB. `ok` false carries
+      `result.error`. An answer that is not JSON is never sent as a success.
+    type: object
+    required: [id, ok, result]
+    properties:
+      id: {type: string}
+      ok: {type: boolean}
+      result:
+        type: object
+        properties:
+          error: {type: string}
+
+  Push:
+    description: >
+      A document the gateway sends because it changed, on the response topic
+      with id "push". Each is the same document the read operation of the
+      same name answers with, so a missed one heals at the next. All of them
+      are sent again each time the agent connects.
+    type: object
+    required: [id, ok, push, at, result]
+    properties:
+      id: {const: push}
+      ok: {const: true}
+      push: {$ref: '#/$defs/PushKind'}
+      at: {$ref: common.yaml#/$defs/UnixTime}
+      result: {type: object}
+    oneOf:
+      - properties: {push: {const: lan}, result: {$ref: '#/$defs/Lan'}}
+      - properties: {push: {const: uplinks}, result: {$ref: '#/$defs/Uplinks'}}
+      - properties: {push: {const: dns}, result: {$ref: '#/$defs/Dns'}}
+      - properties: {push: {const: wireless}, result: {$ref: '#/$defs/Wireless'}}
+      - properties: {push: {const: ports}, result: {$ref: '#/$defs/Ports'}}
+
+  PushKind:
+    enum: [lan, uplinks, dns, wireless, ports]
+
+  Status:
+    type: object
+    properties:
+      eui: {$ref: common.yaml#/$defs/Eui}
+      version: {type: string}
+      build: {type: string}
+      uptime: {type: integer, minimum: 0}
+      adopted: {type: string}
+
+  State:
+    description: >
+      Retained on the state topic: the `all` operation's answer, at connect and
+      when a radio is plugged in or pulled out.
+    type: object
+    properties:
+      system: {$ref: '#/$defs/Status'}
+      lorawan: {type: object}
+      backhaul: {type: object}
+      storage: {type: object}
+      firmware: {type: object}
+      cellular: {type: object}
+      addons: {anyOf: [{type: 'null'}, {$ref: facts.yaml#/$defs/Addons}]}
+      radios: {anyOf: [{type: 'null'}, {$ref: facts.yaml#/$defs/Radios}]}
+      thread: {anyOf: [{type: 'null'}, {$ref: facts.yaml#/$defs/Thread}]}
+
+  Uplinks:
+    description: The uplinks in failover order, each one's state, and how they are tracked.
+    type: object
+    required: [uplinks]
+    properties:
+      order:
+        type: array
+        maxItems: 16
+        items: {$ref: common.yaml#/$defs/Uplink}
+      active: {$ref: common.yaml#/$defs/Uplink}
+      tracking:
+        type: object
+        properties:
+          ips:
+            type: array
+            maxItems: 4
+            items: {$ref: common.yaml#/$defs/Ipv4}
+          interval: {type: integer, minimum: 1, maximum: 3600}
+          down: {type: integer, minimum: 1, maximum: 100}
+          up: {type: integer, minimum: 1, maximum: 100}
+      uplinks:
+        type: array
+        maxItems: 16
+        items:
+          type: object
+          required: [iface]
+          properties:
+            iface: {$ref: common.yaml#/$defs/Uplink}
+            kind: {$ref: common.yaml#/$defs/UplinkKind}
+            metered: {type: boolean}
+            up: {type: boolean}
+            device: {$ref: common.yaml#/$defs/Device}
+            tracked: {type: boolean}
+            state: {enum: [down, online, offline, portal, unchecked, untracked]}
+            since: {$ref: common.yaml#/$defs/UnixTime}
+
+  Dns:
+    description: The resolver as set at the gateway.
+    type: object
+    required: [upstream]
+    properties:
+      upstream:
+        type: object
+        properties:
+          mode: {enum: [auto, custom]}
+          servers:
+            type: array
+            maxItems: 8
+            items: {$ref: common.yaml#/$defs/IpAddress}
+      hosts:
+        type: array
+        maxItems: 64
+        items:
+          type: object
+          required: [name, ip]
+          properties:
+            name: {type: string, maxLength: 253}
+            ip: {$ref: common.yaml#/$defs/Ipv4}
+      rebind:
+        type: object
+        properties:
+          protection: {type: boolean}
+          allowed:
+            type: array
+            maxItems: 16
+            items: {type: string, maxLength: 253}
+
+  Wireless:
+    description: Each Wi-Fi radio, and each access point and station on it. Never a key.
+    type: object
+    required: [radios]
+    properties:
+      radios:
+        type: array
+        maxItems: 8
+        items:
+          type: object
+          required: [id]
+          properties:
+            id: {$ref: '#/$defs/WifiId'}
+            band: {enum: [2g, 5g, 6g, 60g]}
+            channel: {type: integer, minimum: 1, maximum: 255}
+            up: {type: boolean}
+            enabled: {type: boolean}
+      interfaces:
+        type: array
+        maxItems: 16
+        items:
+          type: object
+          required: [id]
+          properties:
+            id: {$ref: '#/$defs/WifiId'}
+            radio: {$ref: '#/$defs/WifiId'}
+            role: {enum: [uplink, setup, ap, client, mesh, monitor, adhoc, other]}
+            iface: {$ref: common.yaml#/$defs/Uplink}
+            ssid: {type: string, maxLength: 32}
+            security: {type: string, pattern: '^[a-z0-9+-]{1,24}$'}
+            hidden: {type: boolean}
+            networks:
+              type: array
+              maxItems: 4
+              items: {$ref: '#/$defs/WifiId'}
+            enabled: {type: boolean}
+            ifname: {$ref: common.yaml#/$defs/Device}
+            up: {type: boolean}
+            channel: {type: integer, minimum: 1, maximum: 255}
+            addresses:
+              type: array
+              maxItems: 16
+              items: {$ref: common.yaml#/$defs/Ipv4Cidr}
+            clients: {type: integer, minimum: 0, maximum: 4096}
+            signal: {type: integer, minimum: -150, maximum: 0}
+
+  WifiId:
+    type: string
+    pattern: '^[A-Za-z0-9_]{1,32}$'
+
+  Ports:
+    description: Each Ethernet port's role, VLANs and addressing, as set at the gateway.
+    type: object
+    required: [ports]
+    properties:
+      ports:
+        type: array
+        maxItems: 8
+        items: {$ref: '#/$defs/Port'}
+      console:
+        description: The port the console is served on when it is not every port.
+        type: string
+        pattern: '^[A-Za-z0-9-]{1,12}$'
+      pending:
+        description: A change applied at the gateway and not yet confirmed there; undone on its own at `until`.
+        anyOf:
+          - type: 'null'
+          - type: object
+            properties:
+              until: {$ref: common.yaml#/$defs/UnixTime}
+
+  Port:
+    type: object
+    required: [name]
+    properties:
+      name: {type: string, pattern: '^[A-Za-z0-9-]{1,12}$'}
+      label: {type: string, maxLength: 24}
+      primary: {type: boolean}
+      link:
+        type: object
+        properties:
+          up: {type: boolean}
+          speed: {type: integer, minimum: 1, maximum: 400000}
+      role: {enum: [uplink, devices, none]}
+      addressing: {$ref: '#/$defs/Addressing'}
+      addresses:
+        type: array
+        maxItems: 16
+        items: {$ref: common.yaml#/$defs/Ipv4Cidr}
+      uplink: {$ref: '#/$defs/PortUplink'}
+      neighbors:
+        description: What announced itself on the port over LLDP or CDP.
+        type: array
+        maxItems: 4
+        items:
+          type: object
+          properties:
+            protocol: {type: string, maxLength: 8}
+            name: {type: string, maxLength: 64}
+            description: {type: string, maxLength: 160}
+            port: {type: string, maxLength: 64}
+            portDescription: {type: string, maxLength: 96}
+            managementAddress: {type: string, maxLength: 64}
+            capabilities:
+              type: array
+              maxItems: 6
+              items: {type: string, maxLength: 16}
+      vlans:
+        type: array
+        maxItems: 8
+        items:
+          type: object
+          required: [vid, role]
+          properties:
+            vid: {type: integer, minimum: 1, maximum: 4094}
+            role: {enum: [uplink, devices]}
+            addressing: {$ref: '#/$defs/Addressing'}
+            addresses:
+              type: array
+              items: {$ref: common.yaml#/$defs/Ipv4Cidr}
+            uplink: {$ref: '#/$defs/PortUplink'}
+
+  Addressing:
+    type: object
+    properties:
+      mode: {enum: [dhcp, static]}
+      address: {$ref: common.yaml#/$defs/Ipv4}
+      netmask: {$ref: common.yaml#/$defs/Ipv4}
+      gateway: {$ref: common.yaml#/$defs/Ipv4}
+      dns:
+        type: array
+        maxItems: 3
+        items: {$ref: common.yaml#/$defs/Ipv4}
+
+  PortUplink:
+    type: object
+    required: [iface]
+    properties:
+      iface: {$ref: common.yaml#/$defs/Uplink}
+      state:
+        type: object
+        properties:
+          up: {type: boolean}
+          address: {$ref: common.yaml#/$defs/Ipv4Cidr}
+          addresses:
+            type: array
+            items: {$ref: common.yaml#/$defs/Ipv4Cidr}
+          gateway: {$ref: common.yaml#/$defs/Ipv4}
+      router:
+        description: The router at the end of it; `maker` is the manager's answer to a report, echoed back.
+        type: object
+        properties:
+          address: {$ref: common.yaml#/$defs/Ipv4}
+          mac: {$ref: common.yaml#/$defs/Mac}
+          maker: {type: string, maxLength: 64}
+      internet:
+        type: object
+        properties:
+          address: {$ref: common.yaml#/$defs/IpAddress}
+          provider:
+            type: object
+            properties:
+              name: {type: string, maxLength: 80}
+
+  Lan:
+    description: >
+      The LAN: its address, ports and links, each client with its lease,
+      policy and traffic per uplink, what is exposed and forwarded, and the
+      tunnels it dials out to a customer's own servers. Public keys only.
+    type: object
+    required: [configured]
+    properties:
+      configured: {type: boolean}
+      address: {$ref: common.yaml#/$defs/IpAddress}
+      prefix: {type: integer, minimum: 8, maximum: 32}
+      ports:
+        type: array
+        maxItems: 16
+        items: {type: string, maxLength: 16}
+      links:
+        type: array
+        maxItems: 16
+        items:
+          type: object
+          required: [name]
+          properties:
+            name: {type: string, pattern: '^[A-Za-z0-9._-]{1,16}$'}
+            up: {type: boolean}
+            speed: {type: integer, minimum: 0}
+            duplex: {enum: [full, half]}
+            carrierChanges: {type: integer, minimum: 0}
+      addresses:
+        description: The gateway's own address on each other subnet of the LAN bridge, a.b.c.d/nn.
+        type: array
+        maxItems: 8
+        items: {$ref: common.yaml#/$defs/Ipv4Cidr}
+      exposed:
+        type: array
+        maxItems: 32
+        items:
+          type: object
+          properties:
+            proto: {enum: [tcp, udp]}
+            port: {type: integer, minimum: 0}
+            ip: {$ref: common.yaml#/$defs/IpAddress}
+            dport: {type: integer, minimum: 0}
+      forwards:
+        type: array
+        maxItems: 16
+        items:
+          type: object
+          properties:
+            port: {type: integer, minimum: 40000, maximum: 40015}
+            ip: {$ref: common.yaml#/$defs/IpAddress}
+            dport: {type: integer}
+            expiresIn: {type: integer}
+      scannedAt: {$ref: common.yaml#/$defs/UnixTime}
+      usageEpoch:
+        description: Each client's traffic is a running total within this.
+        type: string
+        pattern: '^[A-Za-z0-9._-]{1,64}$'
+      tunnels:
+        type: array
+        maxItems: 4
+        items: {$ref: '#/$defs/LanTunnel'}
+      clients:
+        type: array
+        maxItems: 256
+        items: {$ref: '#/$defs/LanClient'}
+
+  LanClient:
+    type: object
+    required: [mac]
+    properties:
+      mac: {type: string, description: Any common spelling of a MAC-48.}
+      ip: {$ref: common.yaml#/$defs/IpAddress}
+      hostname: {type: string, maxLength: 64}
+      reserved: {$ref: common.yaml#/$defs/IpAddress}
+      policy: {enum: [parkeze, internet]}
+      online: {type: boolean}
+      port: {type: string, pattern: '^[A-Za-z0-9._-]{1,16}$'}
+      learned:
+        description: Its address came from its own ARP, not a lease; a static device.
+        type: boolean
+      onLan: {type: boolean}
+      firstSeen: {$ref: common.yaml#/$defs/UnixTime}
+      lastSeen: {$ref: common.yaml#/$defs/UnixTime}
+      leaseExpires: {$ref: common.yaml#/$defs/UnixTime}
+      traffic:
+        description: Bytes per uplink within usageEpoch.
+        type: object
+        additionalProperties:
+          type: object
+          properties:
+            txBytes: {type: integer, minimum: 0}
+            rxBytes: {type: integer, minimum: 0}
+      services:
+        description: Management ports found open on it.
+        type: array
+        items: {enum: [22, 23, 80, 443, 8080, 8443]}
+
+  LanTunnel:
+    type: object
+    required: [name]
+    properties:
+      name: {type: string, pattern: '^[a-z][a-z0-9]{0,9}$'}
+      address: {$ref: common.yaml#/$defs/Ipv4Cidr}
+      endpoint: {type: string, pattern: '^[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$'}
+      serverKey: {$ref: common.yaml#/$defs/WireguardKey}
+      publicKey: {$ref: common.yaml#/$defs/WireguardKey}
+      internet: {type: boolean}
+      reach: {enum: [none, lan, devices]}
+      devices:
+        type: array
+        maxItems: 32
+        items: {$ref: common.yaml#/$defs/IpAddress}
+      latestHandshake: {$ref: common.yaml#/$defs/UnixTime}
+      up: {type: boolean}
+      rxBytes: {type: integer, minimum: 0}
+      txBytes: {type: integer, minimum: 0}

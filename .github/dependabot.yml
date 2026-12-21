@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule: {interval: weekly}
+    groups:
+      pip-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    groups:
+      github-actions:
+        patterns: ['*']
+  # The docs site: the Pulzr docs theme, Astro, Starlight and Scalar, in one pull request.
+  - package-ecosystem: npm
+    directory: /docs
+    schedule: {interval: weekly}
+    groups:
+      docs:
+        patterns: ['*']

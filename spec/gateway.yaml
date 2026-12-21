@@ -1,0 +1,876 @@
+openapi: 3.1.0
+info:
+  title: PulzrOS console API
+  version: 1.0.0
+  summary: The gateway's own API, which its web console, its terminal UI and its manager all use.
+  description: |
+    Every setting on a PulzrOS gateway lives behind this API, with its
+    validation, its audit log, and its apply, confirm and roll back. A manager
+    changes a gateway by calling it, signed in as the person who asked, so the
+    gateway's own log names them. It invents no second path that would need
+    all of those checks again.
+
+    A manager reaches it over its management path: the WireGuard tunnel (plain
+    HTTP on `tunnelConsolePort`, which the tunnel already encrypts) or, outside
+    the tunnel, HTTPS on `consolePort` with the certificate the manager signed
+    for the gateway's console name.
+
+    **Signing in.** `POST /auth/sso` with a sign-in token, then the session
+    cookie on every call, and on every POST the `X-Pulzr-CSRF` header the
+    sign-in answered with. A session lasts an hour; a 401 means sign in again.
+
+    **Sign-in tokens** are `<payload>.<signature>`: the payload is base64 of
+    compact JSON with sorted keys, `{"device": <eui>, "exp": <unix>, "sub":
+    <person>, "typ": "sso"}` (plus `"aud": "terminal"` and `"req": <code>`
+    for a terminal sign-in, and `"shell": true` where a root shell is allowed),
+    and the signature is base64 of an Ed25519 signature over the base64
+    payload's bytes, by the manager's recovery key from the adoption bundle.
+    A token opens only the gateway it names, only once, and only before `exp`.
+
+    This document describes the routes a manager uses. The console serves
+    more; they are added here as managers need them. Within version 1,
+    changes are additions only.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: '{console}/api'
+    variables:
+      console:
+        default: http://gateway.example:8080
+security:
+  - session: []
+tags:
+  - name: Sign-in
+  - name: System
+  - name: Apply
+  - name: Network
+  - name: LAN
+  - name: LoRaWAN
+  - name: Devices
+paths:
+  /auth/sso:
+    post:
+      tags: [Sign-in]
+      operationId: signInWithToken
+      summary: Sign in with a token from the manager
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string, pattern: '^[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$'}
+      responses:
+        '200': {$ref: '#/components/responses/Session'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '410': {$ref: '#/components/responses/Error'}
+        '501':
+          description: The gateway has no recovery key, so it is not adopted by any manager.
+          content:
+            application/json:
+              schema: {$ref: schemas/common.yaml#/$defs/Error}
+
+  /auth/login:
+    post:
+      tags: [Sign-in]
+      operationId: signIn
+      summary: Sign in with the gateway's local password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: {type: string}
+                password: {type: string}
+      responses:
+        '200': {$ref: '#/components/responses/Session'}
+        '401': {$ref: '#/components/responses/Error'}
+
+  /auth/logout:
+    post:
+      tags: [Sign-in]
+      operationId: signOut
+      summary: End the session
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+
+  /system/reboot:
+    post:
+      tags: [System]
+      operationId: reboot
+      summary: Reboot
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+
+  /system/logs:
+    get:
+      tags: [System]
+      operationId: logs
+      summary: Recent log lines
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+
+  /system/firmware:
+    post:
+      tags: [System]
+      operationId: upgrade
+      summary: Upload a signed PulzrOS image and install it
+      description: >
+        The gateway checks the image against its board, `sysupgrade -T` and
+        its firmware signing key, installs it, and rolls it back by itself
+        unless it reaches its manager again within its health window. Whether
+        the update worked is the gateway's next report saying the version.
+      parameters:
+        - name: X-Pulzr-Allow-Downgrade
+          in: header
+          description: 1 to allow an older release. Only a session that may open a root shell may.
+          schema: {const: '1'}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '202': {$ref: '#/components/responses/Done'}
+        '400': {$ref: '#/components/responses/Error'}
+
+  /system/addons:
+    get:
+      tags: [System]
+      operationId: addons
+      summary: Add-ons wanted, refused and installed
+      responses:
+        '200':
+          description: The add-ons.
+          content:
+            application/json:
+              schema: {$ref: schemas/facts.yaml#/$defs/Addons}
+    post:
+      tags: [System]
+      operationId: changeAddon
+      summary: Install or remove an add-on
+      description: Started in the background; the add-on's state is in the next answer, report and state.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, action]
+              properties:
+                name: {$ref: schemas/facts.yaml#/$defs/AddonName}
+                action: {enum: [install, remove]}
+                purge: {type: boolean, description: On remove, its settings and data too.}
+      responses:
+        '202':
+          description: Started.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {const: true}
+                  name: {type: string}
+                  action: {enum: [install, remove]}
+                  purge: {type: boolean}
+        '400': {$ref: '#/components/responses/Error'}
+
+  /system/addons/deny:
+    post:
+      tags: [System]
+      operationId: denyAddons
+      summary: Set the feature words the gateway refuses add-ons for
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deny]
+              properties:
+                deny:
+                  type: array
+                  items: {type: string, pattern: '^[a-z0-9-]{1,24}$'}
+                reason: {type: string, maxLength: 200}
+      responses:
+        '200':
+          description: The words now refused.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deny:
+                    type: array
+                    items: {type: string}
+
+  /apply/status:
+    get:
+      tags: [Apply]
+      operationId: applyStatus
+      summary: A change waiting to be confirmed
+      description: >
+        A change that can cut the gateway off (a port layout, an uplink's
+        addressing) is armed with a rollback window. It is undone by itself
+        unless confirmed from a new connection before the window closes.
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+  /apply/confirm:
+    post:
+      tags: [Apply]
+      operationId: applyConfirm
+      summary: Keep the pending change
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+  /apply/revert:
+    post:
+      tags: [Apply]
+      operationId: applyRevert
+      summary: Undo the pending change now
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+
+  /access/status:
+    get:
+      tags: [Network]
+      operationId: accessStatus
+      summary: The Wi-Fi uplink and the setup access point
+      responses:
+        '200':
+          description: The Wi-Fi uplink (`wifi`) and the setup access point (`ap`). The passphrase is not in it.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  wifi:
+                    type: object
+                    properties:
+                      configured: {type: boolean}
+                      ssid: {type: string}
+                      security: {enum: [psk, open, eap]}
+                      up: {type: boolean}
+                      address: {$ref: schemas/common.yaml#/$defs/Ipv4}
+                      addresses:
+                        type: array
+                        items: {$ref: schemas/common.yaml#/$defs/Ipv4Cidr}
+                      signal: {type: number}
+                  ap:
+                    type: object
+                    properties:
+                      capable: {type: boolean}
+                      enabled: {type: boolean}
+                      up: {type: boolean}
+                      ssid: {type: string}
+                      fallback: {type: boolean}
+                      fallbackAfter: {type: number}
+  /access/wifi:
+    get:
+      tags: [Network]
+      operationId: wifiSaved
+      summary: The saved Wi-Fi networks
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+    post:
+      tags: [Network]
+      operationId: joinWifi
+      summary: Join a Wi-Fi network as the uplink
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ssid]
+              properties:
+                ssid: {type: string, minLength: 1, maxLength: 32}
+                key: {type: string, minLength: 8, maxLength: 64}
+                allowOpen: {type: boolean}
+                saved: {type: boolean, description: Join a network already saved here.}
+                saveToOrg: {type: boolean, description: Have the gateway save it to its manager's list once joined.}
+                eap:
+                  type: object
+                  required: [method, phase2, identity, password, certHash, certSubject]
+                  properties:
+                    method: {enum: [peap, ttls]}
+                    phase2: {enum: [PAP, MSCHAPV2]}
+                    identity: {type: string, maxLength: 128}
+                    anonymousIdentity: {type: string, maxLength: 128}
+                    password: {type: string, maxLength: 256}
+                    certHash: {type: string, maxLength: 128}
+                    certSubject: {type: string, maxLength: 512}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+        '400': {$ref: '#/components/responses/Error'}
+  /access/wifi/forget:
+    post:
+      tags: [Network]
+      operationId: forgetWifi
+      summary: Forget a saved network
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ssid]
+              properties:
+                ssid: {type: string, minLength: 1, maxLength: 32}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+  /access/wifi/probe:
+    get:
+      tags: [Network]
+      operationId: wifiProbeResult
+      summary: The last probe's result
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+    post:
+      tags: [Network]
+      operationId: probeWifi
+      summary: Test a network's credentials without leaving the current uplink
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+  /access/scan:
+    get:
+      tags: [Network]
+      operationId: scanWifi
+      summary: Networks in range
+      description: >
+        Scanning through a radio whose station is the uplink can make it
+        reassociate; on some radios that takes the uplink down for minutes.
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+  /access/ap:
+    post:
+      tags: [Network]
+      operationId: setupAp
+      summary: Set the setup access point
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                enabled: {type: boolean}
+                fallback: {type: boolean, description: Raise it when the uplink is dead.}
+                fallbackAfter: {type: integer, minimum: 300, maximum: 86400}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+
+  /network/status:
+    get:
+      tags: [Network]
+      operationId: networkStatus
+      summary: Cellular and the other uplinks
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+  /network/cellular:
+    post:
+      tags: [Network]
+      operationId: setCellular
+      summary: Turn cellular on or off, or set its APN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                enabled: {type: boolean}
+                apn: {type: string, pattern: '^[A-Za-z0-9._-]{0,63}$'}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+  /network/cellular/slot:
+    post:
+      tags: [Network]
+      operationId: setSimSlot
+      summary: Use another SIM holder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slot]
+              properties:
+                slot: {type: integer, minimum: 1, maximum: 9}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+
+  /ports:
+    post:
+      tags: [Network]
+      operationId: setPorts
+      summary: Set the port layout
+      description: Armed with a rollback window (see Apply); the answer says `pending`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ports]
+              properties:
+                ports:
+                  type: array
+                  minItems: 1
+                  maxItems: 8
+                  items:
+                    type: object
+                    required: [name, role]
+                    properties:
+                      name: {type: string, pattern: '^[A-Za-z0-9-]{1,12}$'}
+                      role: {enum: [uplink, devices, none]}
+                      addressing: {$ref: schemas/channel.yaml#/$defs/Addressing}
+                      vlans:
+                        type: array
+                        maxItems: 8
+                        items:
+                          type: object
+                          required: [vid, role]
+                          properties:
+                            vid: {type: integer, minimum: 1, maximum: 4094}
+                            role: {enum: [uplink, devices]}
+                            addressing: {$ref: schemas/channel.yaml#/$defs/Addressing}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+  /ports/addressing:
+    post:
+      tags: [Network]
+      operationId: setAddressing
+      summary: Set one uplink's addressing
+      description: Armed with a rollback window (see Apply).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [port, addressing]
+              properties:
+                port: {type: string, pattern: '^[A-Za-z0-9-]{1,12}$'}
+                vid: {type: [integer, 'null'], minimum: 1, maximum: 4094}
+                addressing: {$ref: schemas/channel.yaml#/$defs/Addressing}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+
+  /dns/host:
+    post:
+      tags: [Network]
+      operationId: setDnsHost
+      summary: A local name, or with no ip, the end of one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, ip]
+              properties:
+                name: {type: string}
+                ip: {type: [string, 'null']}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+  /dns/rebind:
+    post:
+      tags: [Network]
+      operationId: setDnsRebind
+      summary: DNS rebinding protection and its exceptions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [protection]
+              properties:
+                protection: {type: boolean}
+                allowed:
+                  type: array
+                  maxItems: 16
+                  items: {type: string}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+  /dns/ddns:
+    post:
+      tags: [Network]
+      operationId: setDdns
+      summary: Dynamic DNS for an uplink
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: {type: boolean}
+                name: {type: string}
+                zone: {type: string}
+                uplink: {type: string, pattern: '^[A-Za-z0-9_]{1,32}$'}
+                token: {type: string, pattern: '^[A-Za-z0-9_-]{20,128}$'}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+
+  /lan/reserve:
+    post:
+      tags: [LAN]
+      operationId: reserveAddress
+      summary: Reserve a client's address, or with no ip, end it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mac, ip]
+              properties:
+                mac: {$ref: schemas/common.yaml#/$defs/Mac}
+                ip: {type: [string, 'null']}
+                name: {type: string, pattern: '^[A-Za-z0-9-]{1,63}$'}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+  /lan/policy:
+    post:
+      tags: [LAN]
+      operationId: setClientPolicy
+      summary: Whether a client reaches the internet or the manager only
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mac, policy]
+              properties:
+                mac: {$ref: schemas/common.yaml#/$defs/Mac}
+                policy:
+                  description: >
+                    `parkeze` keeps the client to the gateway's own services
+                    (the value keeps its ParkezeOS spelling); `internet` lets
+                    it out.
+                  enum: [parkeze, internet]
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+  /lan/cellular:
+    post:
+      tags: [LAN]
+      operationId: setClientCellular
+      summary: Whether a client may use a cellular uplink
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mac, mode]
+              properties:
+                mac: {$ref: schemas/common.yaml#/$defs/Mac}
+                mode: {enum: [allow, block]}
+                blocks:
+                  type: array
+                  maxItems: 16
+                  items: {type: string, pattern: '^[A-Za-z0-9/:_-]{1,16}$'}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+  /lan/expose:
+    post:
+      tags: [LAN]
+      operationId: exposePort
+      summary: Expose a client's port on the uplink, or with no ip, stop
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [proto, port, ip]
+              properties:
+                proto: {enum: [tcp, udp]}
+                port: {type: integer, minimum: 1, maximum: 65535}
+                ip: {type: [string, 'null']}
+                dport: {type: integer, minimum: 1, maximum: 65535}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+
+  /speedtest/schedule:
+    post:
+      tags: [Network]
+      operationId: scheduleSpeedTests
+      summary: How often to test the uplinks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [every]
+              properties:
+                every: {enum: ['off', daily, weekly]}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+  /speedtest/run:
+    post:
+      tags: [Network]
+      operationId: runSpeedTest
+      summary: Test every free uplink now, or one alone
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                iface: {type: string, pattern: '^[A-Za-z0-9_]{1,32}$'}
+                metered: {type: boolean, description: Allow testing a metered uplink.}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+
+  /lorawan/status:
+    get:
+      tags: [LoRaWAN]
+      operationId: lorawanStatus
+      summary: The region, and what happens to uplinks over cellular
+      responses:
+        '200':
+          description: The LoRaWAN status.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  region: {type: string, pattern: '^[A-Z]{2,3}[0-9]{3}(_[A-Z0-9]{1,8})?$'}
+                  backhaul:
+                    type: object
+                    properties:
+                      allowCellular: {type: boolean}
+                      sending: {type: boolean}
+                  buffer:
+                    type: object
+                    properties:
+                      enabled: {type: boolean}
+  /lorawan/concentrator:
+    post:
+      tags: [LoRaWAN]
+      operationId: setRegion
+      summary: Set the concentrator's region
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [region]
+              properties:
+                region: {enum: [US915, EU868, AU915, AS923, IN865, KR920, RU864]}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+  /lorawan/backhaul:
+    post:
+      tags: [LoRaWAN]
+      operationId: setLorawanBackhaul
+      summary: Whether uplinks may go over cellular, and whether they wait for a free link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                allowCellular: {type: boolean}
+                buffer: {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+  /lorawan/restart:
+    post:
+      tags: [LoRaWAN]
+      operationId: restartForwarder
+      summary: Restart the packet forwarder
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+
+  /gnss:
+    get:
+      tags: [Devices]
+      operationId: gnss
+      summary: The fix, the recorded position and where it is read from
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+  /gnss/source:
+    post:
+      tags: [Devices]
+      operationId: setGnssSource
+      summary: Where the position is read from
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source]
+              properties:
+                source: {enum: [auto, modem, concentrator, device]}
+                slot: {type: integer, minimum: 0, maximum: 16}
+                device: {type: string, pattern: '^/dev/tty[A-Za-z0-9._-]{1,24}$'}
+                baud: {enum: [4800, 9600, 19200, 38400, 57600, 115200]}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+  /gnss/detect:
+    post:
+      tags: [Devices]
+      operationId: detectGnss
+      summary: Look for a GNSS receiver again
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+  /gnss/sync:
+    post:
+      tags: [Devices]
+      operationId: syncGnss
+      summary: Record the current fix as the gateway's position
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+
+  /bluetooth/status:
+    get:
+      tags: [Devices]
+      operationId: bluetoothStatus
+      summary: Whether the gateway scans for beacons, and what it heard
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+  /bluetooth:
+    post:
+      tags: [Devices]
+      operationId: setBluetooth
+      summary: Scan for beacons, or stop
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+
+  /lock/status:
+    get:
+      tags: [Devices]
+      operationId: lockStatus
+      summary: The USB, Ethernet and SIM lock
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+  /lock:
+    post:
+      tags: [Devices]
+      operationId: setLock
+      summary: Change only what changes in the lock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                usb:
+                  type: object
+                  properties:
+                    ports:
+                      type: object
+                      propertyNames: {pattern: '^\d{1,2}-\d{1,2}(\.\d{1,2}){0,5}$'}
+                      additionalProperties: {enum: [open, locked, 'off']}
+                    allow:
+                      type: array
+                      items: {type: string}
+                    deny:
+                      type: array
+                      items: {type: string}
+                ethernet:
+                  type: object
+                  properties:
+                    ports:
+                      type: object
+                      additionalProperties:
+                        type: object
+                        required: [mode]
+                        properties:
+                          mode: {enum: [open, allowlist, 'off']}
+                          allow:
+                            type: array
+                            items: {$ref: schemas/common.yaml#/$defs/Mac}
+                sim:
+                  type: object
+                  required: [pin]
+                  properties:
+                    pin: {type: boolean, description: Pin the SIM in the modem now, or unpin.}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: pulzr_session
+      description: >
+        Set by a sign-in. Every POST also carries the `X-Pulzr-CSRF` header
+        the sign-in answered with. Gateways from before the rename read
+        `parkeze_session` and `X-Parkeze-CSRF`; sending both names works with
+        either.
+  responses:
+    Session:
+      description: Signed in. The session cookie is in Set-Cookie.
+      headers:
+        Set-Cookie:
+          schema: {type: string}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [subject, csrf]
+            properties:
+              subject: {type: string}
+              kind: {type: string}
+              csrf: {type: string}
+              mustChangePassword: {type: boolean}
+    Ok:
+      description: Done.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              ok: {const: true}
+    Done:
+      description: >
+        Done, or started. A change that can cut the gateway off answers with
+        `pending` and is undone by itself unless confirmed.
+      content:
+        application/json:
+          schema: {type: object}
+    Document:
+      description: The document.
+      content:
+        application/json:
+          schema: {type: object}
+    Error:
+      description: Refused, with a sentence saying why.
+      content:
+        application/json:
+          schema: {$ref: schemas/common.yaml#/$defs/Error}

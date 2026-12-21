@@ -1,0 +1,47 @@
+# The package's tests on each supported Python, the spec checked against
+# itself and its examples, and the package built as it is published.
+name: ci
+on:
+  push:
+    branches: [main, 'check/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        python: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --quiet ".[test]" ruff
+      - run: ruff check src tests scripts
+      - run: python -m pytest -q
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Build, and install the wheel alone (no extras) to prove the core needs nothing
+        run: |
+          python -m pip install --quiet build
+          python -m build --outdir dist
+          python -m venv "$RUNNER_TEMP/bare"
+          "$RUNNER_TEMP/bare/bin/pip" install --quiet dist/*.whl
+          "$RUNNER_TEMP/bare/bin/python" -c "from pulzros_manager import claims, facts, documents, manager; print('core imports')"
+      - name: The bundled spec
+        run: |
+          python -m pip install --quiet pyyaml
+          python scripts/bundle.py dist/spec
+      - uses: actions/upload-artifact@v5
+        with:
+          name: dist
+          path: dist

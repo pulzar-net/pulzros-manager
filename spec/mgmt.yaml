@@ -1,0 +1,150 @@
+asyncapi: 3.0.0
+info:
+  title: PulzrOS management channel
+  version: 1.0.0
+  description: |
+    How a manager asks a PulzrOS gateway something, or has it do something,
+    without opening its console: one small JSON message each way on an MQTT
+    connection the gateway holds anyway. And how the gateway says what changed
+    without being asked, so a manager never polls it.
+
+    The gateway connects with the login from its adoption bundle, over TLS on
+    8883, and keeps a long keepalive (60 seconds; 240 on a cellular uplink,
+    which has nowhere to fail over to). The broker must grant a gateway its
+    own request topic to read and its own response and state topics to write,
+    and nothing else: then the EUI in a topic is the gateway's own word, which
+    is all a manager trusts about who sent it.
+
+    The topic root keeps its ParkezeOS spelling, `parkeze/gateway`: it is in
+    brokers' ACLs and every gateway's firmware.
+
+    The operations are a closed list compiled into the firmware, each running a
+    fixed command with validated arguments. There is no operation that runs
+    what it is handed: adding one is a firmware change, reviewable in one
+    place. Answers are capped at 8 KB.
+
+    Within version 1, changes are additions only: new operations, new push
+    kinds, new optional keys.
+  license:
+    name: MIT
+    identifier: MIT
+defaultContentType: application/json
+servers:
+  broker:
+    host: broker.example:8883
+    protocol: mqtts
+    description: The manager's broker.
+    security:
+      - $ref: '#/components/securitySchemes/login'
+channels:
+  request:
+    address: 'parkeze/gateway/{eui}/mgmt/request'
+    title: Requests
+    parameters:
+      eui: {$ref: '#/components/parameters/eui'}
+    messages:
+      request: {$ref: '#/components/messages/request'}
+  response:
+    address: 'parkeze/gateway/{eui}/mgmt/response'
+    title: Answers and pushes
+    description: >
+      Answers carry the request's id; a manager drops an answer whose id it did
+      not send. Pushes carry the id `push`.
+    parameters:
+      eui: {$ref: '#/components/parameters/eui'}
+    messages:
+      response: {$ref: '#/components/messages/response'}
+      push: {$ref: '#/components/messages/push'}
+  state:
+    address: 'parkeze/gateway/{eui}/mgmt/state'
+    title: State
+    description: Retained, so a manager that subscribes later has it without asking.
+    parameters:
+      eui: {$ref: '#/components/parameters/eui'}
+    messages:
+      state: {$ref: '#/components/messages/state'}
+operations:
+  ask:
+    action: send
+    title: Ask a gateway
+    summary: >
+      Subscribe to the response topic first, then publish, at QoS 1. A gateway
+      that does not answer in about 15 seconds is asleep or on a slow cellular
+      link, which is not an error.
+    channel: {$ref: '#/channels/request'}
+    messages:
+      - $ref: '#/channels/request/messages/request'
+    reply:
+      channel: {$ref: '#/channels/response'}
+      messages:
+        - $ref: '#/channels/response/messages/response'
+  receivePushes:
+    action: receive
+    title: Receive pushes
+    summary: >
+      lan after a DHCP lease changes; uplinks after the failover order or an
+      uplink's state changes; wireless when an access point or station comes
+      up or goes down; ports when an interface's address or router changes;
+      dns after the resolver changes. All of them again at every connect. A
+      signal strength or a last-checked time moving alone is not a change.
+    channel: {$ref: '#/channels/response'}
+    messages:
+      - $ref: '#/channels/response/messages/push'
+  receiveState:
+    action: receive
+    title: Receive state
+    channel: {$ref: '#/channels/state'}
+    messages:
+      - $ref: '#/channels/state/messages/state'
+components:
+  securitySchemes:
+    login:
+      type: userPassword
+      description: The username and password from the adoption bundle's `mqtt`.
+  parameters:
+    eui:
+      description: The gateway's EUI-64, lowercase hex.
+  messages:
+    request:
+      name: request
+      title: Request
+      payload: {$ref: schemas/channel.yaml#/$defs/Request}
+      examples:
+        - name: status
+          payload: {id: 6f1c2b, op: status}
+        - name: forward a LAN client's web page for ten minutes
+          payload: {id: 7a02d4, op: lan-forward, ip: 192.168.8.23, port: 80, seconds: 600}
+    response:
+      name: response
+      title: Answer
+      payload: {$ref: schemas/channel.yaml#/$defs/Response}
+      examples:
+        - name: status
+          payload:
+            id: 6f1c2b
+            ok: true
+            result: {eui: 0016c001f11a2b3c, version: 0.7.21, build: fd1826f, uptime: 86400, adopted: adopted}
+        - name: refused
+          payload: {id: 7a02d4, ok: false, result: {error: no such operation}}
+    push:
+      name: push
+      title: Push
+      payload: {$ref: schemas/channel.yaml#/$defs/Push}
+      examples:
+        - name: uplinks
+          payload:
+            id: push
+            ok: true
+            push: uplinks
+            at: 1766300000
+            result:
+              order: [wan, wwan]
+              active: wan
+              tracking: {ips: [1.1.1.1, 8.8.8.8], interval: 10, down: 3, up: 3}
+              uplinks:
+                - {iface: wan, kind: ethernet, metered: false, up: true, device: eth0, tracked: true, state: online, since: 1766290000}
+                - {iface: wwan, kind: cellular, metered: true, up: true, device: wwan0, tracked: true, state: online, since: 1766290000}
+    state:
+      name: state
+      title: State
+      payload: {$ref: schemas/channel.yaml#/$defs/State}

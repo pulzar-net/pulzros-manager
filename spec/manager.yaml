@@ -1,0 +1,483 @@
+openapi: 3.1.0
+info:
+  title: PulzrOS manager API
+  version: 1.0.0
+  summary: What a PulzrOS gateway calls on the manager that manages it.
+  description: |
+    A gateway calls its manager at the address it was built or set up with
+    (`pulzr.manager.url`, else board.conf's `PULZR_NET_URL`), JSON in and out,
+    over HTTPS.
+
+    **Authentication is the claim secret.** At first boot the gateway mints a
+    claim id and a secret; the manager stores only sha256 of the secret, the
+    commitment. Every call after `claim/register` carries `claimId` and
+    `secret` in its body, never in a header or a URL. Seeing a gateway's QR
+    code lets a person claim it; only the gateway can collect what the claim
+    brings, or speak for it afterwards.
+
+    **Revocation** is answered 404 with the exact error `No such gateway.`
+    (calls that need an adopted claim) or `No such claim.` (the poll). A
+    gateway acts on two such answers a minute apart, never one, and never on
+    another 404: a generic `Not found` is a proxy or a deploy. A revoked
+    gateway keeps working and registers a second claim for its next owner.
+
+    Within version 1, changes are additions only: new optional keys, new
+    paths. Both sides ignore keys they do not know.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: '{manager}/api/v1/gateway-ops'
+    variables:
+      manager:
+        default: https://manager.example
+tags:
+  - name: Claiming
+  - name: Reporting
+  - name: Tunnel
+  - name: Wi-Fi networks
+  - name: Logs
+  - name: Sign-in
+paths:
+  /claim/register:
+    post:
+      tags: [Claiming]
+      operationId: registerClaim
+      summary: Announce a claim
+      description: >
+        Idempotent: a gateway that reboots mid-install registers the same claim
+        again. Grants nothing. 409 means this id or commitment will never
+        register (revoked, or the id is someone else's): mint another.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/Register}
+      responses:
+        '200':
+          description: Registered, or already registered.
+          content:
+            application/json:
+              schema: {$ref: schemas/claims.yaml#/$defs/Registered}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '409': {$ref: '#/components/responses/Refused'}
+
+  /claim/poll:
+    post:
+      tags: [Claiming]
+      operationId: pollClaim
+      summary: Ask whether the claim is adopted, and collect the bundle
+      description: >
+        Polled until adopted, backing off to once an hour. The bundle is
+        handed out by the first poll that finds the claim adopted, and again
+        for ten minutes in case that answer was lost; after that, 409
+        `collected`. 404 `No such claim.`: register again (the manager may have
+        forgotten an unadopted claim) or, when the claim was revoked, the
+        registration is refused and a new claim is minted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/Proof}
+      responses:
+        '200':
+          description: Pending, or adopted with the bundle.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: schemas/claims.yaml#/$defs/Pending
+                  - $ref: schemas/claims.yaml#/$defs/Bundle
+        '400': {$ref: '#/components/responses/Malformed'}
+        '404': {$ref: '#/components/responses/NoSuchClaim'}
+        '409':
+          description: The bundle was collected already.
+          content:
+            application/json:
+              schema: {$ref: schemas/claims.yaml#/$defs/Collected}
+
+  /claim/hello:
+    post:
+      tags: [Claiming]
+      operationId: claimHello
+      summary: An app learning the claim of a gateway it found nearby
+      description: >
+        Called by an app, not the gateway. The gateway never broadcasts its
+        claim id; an app that found it by Bluetooth or on its setup Wi-Fi asks
+        it for a hello (`pulzr-claim hello`) and brings it here.
+        `sig` is HMAC-SHA256 over `pulzar-hello\n<eui>\n<nonce>\n<certSha256>`
+        keyed by the commitment's hex, and `nonce` is `<unix time>.<random>`
+        within two minutes. A manager checks first that the app's person may
+        see the gateway.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eui, nonce, sig]
+              properties:
+                eui: {$ref: schemas/common.yaml#/$defs/Eui}
+                nonce: {type: string, pattern: '^[0-9]{1,12}\.[A-Za-z0-9._-]{1,51}$'}
+                certSha256: {type: string, pattern: '^([0-9a-f]{64})?$'}
+                sig: {type: string, pattern: '^[0-9a-f]{64}$'}
+      responses:
+        '200':
+          description: The hello is the gateway's.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verified, claimId, state]
+                properties:
+                  verified: {const: true}
+                  claimId: {$ref: schemas/common.yaml#/$defs/ClaimId}
+                  state: {$ref: schemas/claims.yaml#/$defs/ClaimState}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '403': {$ref: '#/components/responses/Refused'}
+        '404':
+          description: No gateway is waiting with that EUI.
+          content:
+            application/json:
+              schema: {$ref: schemas/common.yaml#/$defs/Error}
+        '409':
+          description: The claim was made from a scan and the gateway has not polled yet.
+          content:
+            application/json:
+              schema: {$ref: schemas/common.yaml#/$defs/Error}
+
+  /adopt:
+    post:
+      tags: [Claiming]
+      operationId: adoptByCode
+      summary: Adopt with a single-use code
+      description: >
+        The older path, before claims: a person mints a code for one gateway,
+        and the gateway spends it. Answers with the bundle.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/AdoptByCode}
+      responses:
+        '200':
+          description: Adopted.
+          content:
+            application/json:
+              schema: {$ref: schemas/claims.yaml#/$defs/Bundle}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '404': {$ref: '#/components/responses/Refused'}
+
+  /report:
+    post:
+      tags: [Reporting]
+      operationId: report
+      summary: State the gateway's facts
+      description: >
+        Every six hours, after adoption, and after any change worth saying.
+        The answer may carry directives, each of which makes the gateway do one
+        fixed thing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/facts.yaml#/$defs/Report}
+      responses:
+        '200':
+          description: Stored.
+          content:
+            application/json:
+              schema: {$ref: schemas/facts.yaml#/$defs/Answer}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '404': {$ref: '#/components/responses/NoSuchGateway'}
+
+  /radios:
+    post:
+      tags: [Reporting]
+      operationId: reportRadios
+      summary: State what radios are plugged in, alone
+      description: Sent when a radio is plugged in or pulled out, rather than a whole report.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/RadiosOnly}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '404': {$ref: '#/components/responses/NoSuchGateway'}
+
+  /lock:
+    post:
+      tags: [Reporting]
+      operationId: reportLock
+      summary: State what the port lock kept off, alone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/LockOnly}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '404': {$ref: '#/components/responses/NoSuchGateway'}
+
+  /radio-backup:
+    post:
+      tags: [Reporting]
+      operationId: backUpRadio
+      summary: Keep a radio's backup before a change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/RadioBackup}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '404': {$ref: '#/components/responses/NoSuchGateway'}
+
+  /broker-password:
+    post:
+      tags: [Reporting]
+      operationId: brokerPassword
+      summary: Collect, then confirm, a new broker password
+      description: >
+        Called when a report's answer says `brokerPassword: rotate`, or when
+        asked over MQTT. Answers only while a rotation is pending, so it can
+        rotate nothing by itself. The gateway checks the broker takes the new
+        password, then calls again with `confirm: true`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/BrokerPassword}
+      responses:
+        '200':
+          description: "The new login, or `{ok: true}` to a confirmation."
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [username, password]
+                    properties:
+                      username: {type: string}
+                      password: {type: string}
+                  - type: object
+                    required: [ok]
+                    properties:
+                      ok: {const: true}
+        '404': {$ref: '#/components/responses/NoSuchGateway'}
+        '409': {$ref: '#/components/responses/Refused'}
+
+  /wireguard/enroll:
+    post:
+      tags: [Tunnel]
+      operationId: enrollTunnel
+      summary: Enrol the gateway's key for the management tunnel
+      description: >
+        After adoption, after a re-key and after a transfer. Idempotent; a
+        gateway that enrols again keeps its address. The gateway generated the
+        key pair and sends only the public half.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/Enroll}
+      responses:
+        '200':
+          description: The tunnel.
+          content:
+            application/json:
+              schema: {$ref: schemas/claims.yaml#/$defs/Tunnel}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '404': {$ref: '#/components/responses/NoSuchGateway'}
+
+  /tunnel-test:
+    post:
+      tags: [Tunnel]
+      operationId: testTunnel
+      summary: Have the manager measure the tunnel's speed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/TunnelTest}
+      responses:
+        '200':
+          description: The measurement.
+          content:
+            application/json:
+              schema: {type: object}
+        '409':
+          description: The tunnel is not up.
+          content:
+            application/json:
+              schema: {$ref: schemas/common.yaml#/$defs/Error}
+        '429':
+          description: Another test is running.
+          content:
+            application/json:
+              schema: {$ref: schemas/common.yaml#/$defs/Error}
+
+  /wifi-networks:
+    post:
+      tags: [Wi-Fi networks]
+      operationId: wifiNetworks
+      summary: Fetch the networks this gateway may join
+      description: >
+        When a report's answer or an MQTT `wifi-networks` request says the
+        revision changed. Only ever this gateway's own list.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/Proof}
+      responses:
+        '200':
+          description: The networks, with their secrets.
+          headers:
+            Cache-Control:
+              schema: {const: no-store}
+          content:
+            application/json:
+              schema: {$ref: schemas/claims.yaml#/$defs/WifiNetworks}
+        '404': {$ref: '#/components/responses/NoSuchGateway'}
+
+  /wifi-networks/save:
+    post:
+      tags: [Wi-Fi networks]
+      operationId: saveWifiNetwork
+      summary: Save a network joined at the gateway to its owner's list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/WifiSave}
+      responses:
+        '200':
+          description: Granted to this gateway, or already its.
+          content:
+            application/json:
+              schema: {$ref: schemas/claims.yaml#/$defs/WifiSaved}
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: {$ref: schemas/claims.yaml#/$defs/WifiSaved}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '409': {$ref: '#/components/responses/Refused'}
+
+  /syslog:
+    post:
+      tags: [Logs]
+      operationId: syslog
+      summary: Forward log lines
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/Syslog}
+      responses:
+        '200':
+          description: Stored, and how many were refused over the manager's rate limit.
+          content:
+            application/json:
+              schema: {$ref: schemas/claims.yaml#/$defs/SyslogStored}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '413':
+          description: More than 500 lines.
+          content:
+            application/json:
+              schema: {$ref: schemas/common.yaml#/$defs/Error}
+
+  /console-signin:
+    post:
+      tags: [Sign-in]
+      operationId: startConsoleSignin
+      summary: Start a terminal sign-in
+      description: >
+        A terminal with no browser (a serial console, a Pi's own screen) shows
+        a short code and a QR of the manager's approval page. A person signed
+        in to the manager approves; the gateway collects a sign-in token, once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/Proof}
+      responses:
+        '200':
+          description: The code to show and where to approve it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code: {type: string}
+                  url: {type: string, format: uri}
+                  expiresIn: {type: integer}
+
+  /console-signin/poll:
+    post:
+      tags: [Sign-in]
+      operationId: pollConsoleSignin
+      summary: Collect a terminal sign-in's answer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/claims.yaml#/$defs/ConsoleSignin}
+      responses:
+        '200':
+          description: Still waiting, refused, or approved with a token (handed out once).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state]
+                properties:
+                  state: {enum: [pending, approved, refused, expired]}
+                  subject: {type: string, description: Who approved, on an approved answer.}
+                  token:
+                    description: A sign-in token for the gateway's console, audience `terminal`.
+                    type: string
+
+components:
+  responses:
+    Ok:
+      description: Stored.
+      content:
+        application/json:
+          schema: {type: object}
+    Malformed:
+      description: The body is not what this path takes.
+      content:
+        application/json:
+          schema: {$ref: schemas/common.yaml#/$defs/Error}
+    Refused:
+      description: Refused, with a sentence saying why.
+      content:
+        application/json:
+          schema: {$ref: schemas/common.yaml#/$defs/Error}
+    NoSuchGateway:
+      description: >
+        The claim does not prove an adopted gateway (wrong secret, unknown,
+        or revoked). The error is exactly `No such gateway.`
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: {const: No such gateway.}
+    NoSuchClaim:
+      description: The error is exactly `No such claim.`
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: {const: No such claim.}

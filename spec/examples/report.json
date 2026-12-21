@@ -1,0 +1,31 @@
+{
+  "claimId": "7K3M-Q9TD-2XPV",
+  "secret": "0d7c1f3a5b9e2d4c6a8f0e1b3d5c7a9f2e4d6b8a0c1e3f5a7b9d2c4e6f8a0b1c",
+  "facts": {
+    "board": "glinet_gl-sft1200",
+    "osVersion": "0.7.21",
+    "system": {
+      "parkeze_version": "0.7.21",
+      "openwrt": "24.10.4",
+      "uptime": "86400",
+      "wan_ip": "192.168.8.20",
+      "features": "wifi,lan,dns,failover,speedtest,apply,lock",
+      "wifi_bands": "2g,5g"
+    },
+    "modemPresent": false,
+    "modemKind": "",
+    "simIccid": "",
+    "wiredUsable": true,
+    "wiredRouters": [{"iface": "wan", "address": "192.168.8.1", "mac": "94:83:c4:18:a2:01"}],
+    "tunnelVia": "wired",
+    "tunnelState": "up",
+    "activeUplink": "wan",
+    "consolePort": 443,
+    "consoleScheme": "https",
+    "tunnelConsolePort": 8080,
+    "sshPort": 22,
+    "sshCa": true,
+    "listening": [22, 443],
+    "stats": {"cpuPercent": 4.5, "memoryUsedPercent": 38.2, "temperatureC": 51.0}
+  }
+}
