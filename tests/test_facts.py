@@ -70,3 +70,9 @@ def test_lock():
     assert lock['usb'] == {'locked': 2, 'off': 0, 'allow': 0}
     assert lock['sim'] == {'pinned': True, 'state': 'ok'}
     assert lock['blocked'][0]['label'] == 'b'
+
+
+def test_feature_words_are_all_known_or_unreadable():
+    assert facts.features({'features': 'lorawan, gnss,cellular'}) == ['lorawan', 'gnss', 'cellular']
+    assert facts.features({'features': 'cellularwifilan'}) is None
+    assert facts.features({}) is None

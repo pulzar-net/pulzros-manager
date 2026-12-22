@@ -356,7 +356,7 @@ def wireless(raw: Any) -> dict | None:
             'clients': count(i.get('clients'), 0, 4096),
             'signal': count(i.get('signal'), -150, 0),
             # A station's link rate, Mb/s.
-            'rate': number(i.get('rate'), 0, 100000),
+            'rate': count(i.get('rate'), 1, 100000),
         })
     return {'radios': radios, 'interfaces': ifaces}
 

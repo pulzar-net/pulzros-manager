@@ -180,10 +180,16 @@ def system(value: Any) -> dict:
     }
 
 
-def features(system_facts: dict) -> frozenset:
-    """The feature words a gateway's image was built with."""
-    words = (system_facts or {}).get('features') or ''
-    return frozenset(w for w in words.split(',') if w in FEATURE_WORDS)
+def features(system_facts: dict) -> list | None:
+    """The feature words a gateway's image was built with, or None when it did
+    not say or said it in a form that cannot be read. Comma separated; the
+    first builds sent them with their spaces stripped ("cellularwifilan"),
+    which would read as one unknown word, so any unknown word makes the whole
+    list unreadable rather than quietly smaller."""
+    words = [w for w in re.split(r'[,\s]+', (system_facts or {}).get('features') or '') if w]
+    if not words or not set(words) <= FEATURE_WORDS:
+        return None
+    return words
 
 
 def sim_slots(value: Any) -> list | None:

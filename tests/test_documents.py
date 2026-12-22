@@ -61,3 +61,9 @@ def test_console_reads():
     assert cell['slot'] == 1 and cell['modem']['model'] == 'EG25-G'
     lock = documents.lock_status({'usb': {'ports': [{'port': '1-1', 'mode': 'locked'}]}})
     assert lock['usb']['ports'][0]['mode'] == 'locked'
+
+
+def test_a_station_rate_is_whole_megabits():
+    stations = [{'id': 'sta', 'rate': 433}, {'id': 'sta2', 'rate': 0}, {'id': 'sta3', 'rate': 1.5}]
+    raw = {'radios': [], 'interfaces': stations}
+    assert [i['rate'] for i in documents.wireless(raw)['interfaces']] == [433, None, None]

@@ -236,7 +236,7 @@ $defs:
               items: {$ref: common.yaml#/$defs/Ipv4Cidr}
             clients: {type: integer, minimum: 0, maximum: 4096}
             signal: {type: integer, minimum: -150, maximum: 0}
-            rate: {type: number, minimum: 0, description: "A station's link rate in Mb/s."}
+            rate: {type: integer, minimum: 0, description: "A station's link rate in whole Mb/s; 0 is read as unknown."}
 
   WifiId:
     type: string
