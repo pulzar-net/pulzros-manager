@@ -149,7 +149,7 @@ def iccid(value: Any) -> str | None:
 
 
 def modem_kind(value: Any) -> str | None:
-    return value if value in MODEM_KINDS else None
+    return value if isinstance(value, str) and value in MODEM_KINDS else None
 
 
 SYSTEM_KEYS = ('parkeze_version', 'parkeze_build', 'openwrt', 'board',

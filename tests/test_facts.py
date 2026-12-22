@@ -76,3 +76,9 @@ def test_feature_words_are_all_known_or_unreadable():
     assert facts.features({'features': 'lorawan, gnss,cellular'}) == ['lorawan', 'gnss', 'cellular']
     assert facts.features({'features': 'cellularwifilan'}) is None
     assert facts.features({}) is None
+
+
+def test_a_modem_kind_is_a_known_word_or_none():
+    assert facts.modem_kind('hilink') == 'hilink'
+    for bad in (None, '', 'QMI', 'hilink ', 1, True, ['at'], {'kind': 'at'}):
+        assert facts.modem_kind(bad) is None
