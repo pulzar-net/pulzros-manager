@@ -45,6 +45,7 @@ tags:
   - name: System
   - name: Apply
   - name: Network
+  - name: Radios
   - name: LAN
   - name: LoRaWAN
   - name: Devices
@@ -370,6 +371,171 @@ paths:
                 fallbackAfter: {type: integer, minimum: 300, maximum: 86400}
       responses:
         '200': {$ref: '#/components/responses/Done'}
+
+  /radios:
+    get:
+      tags: [Radios]
+      operationId: radios
+      summary: Each Wi-Fi radio, what it can do, and the networks it hosts or joins
+      responses:
+        '200':
+          description: The radios page. No key is in it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RadiosPage'}
+  /radios/scan:
+    get:
+      tags: [Radios]
+      operationId: scanRadio
+      summary: Networks in range of one radio
+      description: >
+        Scanning through a radio whose station is the uplink can make it
+        reassociate; on some radios that takes the uplink down for minutes.
+      parameters:
+        - {name: radio, in: query, schema: {$ref: schemas/channel.yaml#/$defs/WifiId}}
+      responses:
+        '200': {$ref: '#/components/responses/Document'}
+  /radios/radio:
+    post:
+      tags: [Radios]
+      operationId: setRadio
+      summary: A radio's channel, width, power, country, on or off
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [radio]
+              properties:
+                radio: {$ref: schemas/channel.yaml#/$defs/WifiId}
+                channel:
+                  oneOf: [{const: auto}, {type: integer, minimum: 1, maximum: 255}]
+                width: {type: integer, enum: [20, 40, 80, 160, 320]}
+                txpower:
+                  oneOf: [{const: max}, {type: integer, minimum: 0, maximum: 40}]
+                country: {type: string, pattern: '^([A-Z]{2}|00)$'}
+                enabled: {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+        '400': {$ref: '#/components/responses/Error'}
+  /radios/ap:
+    post:
+      tags: [Radios]
+      operationId: setRadioAp
+      summary: Host a network on a radio, or change one it hosts
+      description: With `id`, the access point is changed; without, one is added. A key left out keeps the one set.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RadioAp'}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+        '400': {$ref: '#/components/responses/Error'}
+  /radios/ap/save:
+    post:
+      tags: [Radios]
+      operationId: saveRadioAp
+      summary: Keep a hosted network in the manager's Wi-Fi networks
+      description: >
+        The gateway sends the network, its key read from the access point, on
+        its next save to the manager, marked hosted. Nothing on the gateway
+        changes, so there is no rollback window.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ssid]
+              properties:
+                ssid: {type: string, minLength: 1, maxLength: 32}
+      responses:
+        '200': {$ref: '#/components/responses/Ok'}
+        '400': {$ref: '#/components/responses/Error'}
+  /radios/ap/remove:
+    post:
+      tags: [Radios]
+      operationId: removeRadioAp
+      summary: Stop hosting a network
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {$ref: schemas/channel.yaml#/$defs/WifiId}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+        '400': {$ref: '#/components/responses/Error'}
+  /radios/uplink:
+    post:
+      tags: [Radios]
+      operationId: joinRadioUplink
+      summary: Join a network on a chosen radio
+      description: >
+        The same join as `POST /access/wifi`, on the radio named. Onto a second
+        radio it is a second station, proven before it carries anything. With
+        `ap`, an access point is written with it (a repeater).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [radio, ssid]
+              properties:
+                radio: {$ref: schemas/channel.yaml#/$defs/WifiId}
+                ssid: {type: string, minLength: 1, maxLength: 32}
+                key: {type: string, minLength: 8, maxLength: 64}
+                allowOpen: {type: boolean}
+                saved: {type: boolean, description: Join a network already saved here.}
+                saveToOrg: {type: boolean, description: Have the gateway save it to its manager's list once joined.}
+                eap: {type: object, description: As `POST /access/wifi`.}
+                ap: {$ref: '#/components/schemas/RadioAp'}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+        '400': {$ref: '#/components/responses/Error'}
+  /radios/uplink/remove:
+    post:
+      tags: [Radios]
+      operationId: removeRadioUplink
+      summary: Leave the network a second radio joined
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [radio]
+              properties:
+                radio: {$ref: schemas/channel.yaml#/$defs/WifiId}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+        '400': {$ref: '#/components/responses/Error'}
+  /uplinks/order:
+    post:
+      tags: [Network]
+      operationId: setUplinkOrder
+      summary: The order the uplinks are tried in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order]
+              properties:
+                order:
+                  type: array
+                  maxItems: 16
+                  items: {type: string, pattern: '^(wan(_[A-Za-z0-9_]{1,24})?|wwifi2?|wwan|usbwan)$'}
+      responses:
+        '200': {$ref: '#/components/responses/Done'}
+        '400': {$ref: '#/components/responses/Error'}
 
   /network/status:
     get:
@@ -976,6 +1142,170 @@ paths:
 
 components:
   schemas:
+    RadioAp:
+      type: object
+      required: [radio, ssid]
+      properties:
+        id: {$ref: schemas/channel.yaml#/$defs/WifiId}
+        radio: {$ref: schemas/channel.yaml#/$defs/WifiId}
+        ssid: {type: string, minLength: 1, maxLength: 32}
+        security: {type: string, examples: [psk2, sae-mixed, sae, none]}
+        key: {type: string, minLength: 8, maxLength: 64}
+        network: {$ref: schemas/channel.yaml#/$defs/WifiId}
+        hidden: {type: boolean}
+        isolate: {type: boolean}
+        enabled: {type: boolean}
+        replace: {type: boolean, description: Take the radio's place from the access point it has.}
+        allowOpen: {type: boolean}
+    RadiosPage:
+      type: object
+      required: [radios]
+      properties:
+        radios:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            required: [id]
+            properties:
+              id: {$ref: schemas/channel.yaml#/$defs/WifiId}
+              phy: {type: string}
+              present: {type: boolean}
+              band: {enum: [2g, 5g, 6g, 60g]}
+              hardware: {type: string}
+              standards: {type: array, items: {type: string}}
+              enabled: {type: boolean}
+              up: {type: boolean}
+              channel:
+                type: object
+                properties:
+                  configured: {oneOf: [{const: auto}, {type: integer}]}
+                  current: {type: integer}
+                  mhz: {type: integer}
+              width:
+                type: object
+                properties:
+                  configured: {type: integer}
+                  htmode: {type: string}
+              txpower:
+                type: object
+                properties:
+                  configured: {type: integer}
+                  current: {type: integer}
+                  max: {type: integer}
+              country: {type: string}
+              sharedChannel: {type: boolean}
+              capabilities:
+                type: object
+                properties:
+                  known: {type: boolean}
+                  modes: {type: array, items: {type: string}}
+                  channels:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        channel: {type: integer}
+                        mhz: {type: integer}
+                        maxDbm: {type: integer}
+                        dfs: {type: boolean}
+                  widths: {type: array, items: {type: integer}}
+                  family: {type: string}
+                  room:
+                    type: object
+                    description: Whether the radio can take one more access point, or one more station.
+                    properties:
+                      ap: {type: boolean}
+                      uplink: {type: boolean}
+                      known: {type: boolean}
+              interfaces:
+                type: array
+                items:
+                  type: object
+                  required: [id]
+                  properties:
+                    id: {$ref: schemas/channel.yaml#/$defs/WifiId}
+                    role: {enum: [uplink, ap, client, mesh, monitor, adhoc, other]}
+                    owner: {enum: [uplink, setup, console, radios, other]}
+                    mode: {type: string}
+                    ssid: {type: string}
+                    meshId: {type: string}
+                    security: {type: string}
+                    networks:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          id: {type: string}
+                          label: {type: string}
+                    hidden: {type: boolean}
+                    isolate: {type: boolean}
+                    enabled: {type: boolean}
+                    ifname: {type: string}
+                    up: {type: boolean}
+                    clients:
+                      type: array
+                      items:
+                        type: object
+                        required: [mac]
+                        properties:
+                          mac: {$ref: schemas/common.yaml#/$defs/Mac}
+                          signal: {type: integer}
+                          inactive: {type: integer, description: Milliseconds since it was last heard.}
+                          rx: {type: integer}
+                          tx: {type: integer}
+                    signal: {type: integer}
+                    bssid: {$ref: schemas/common.yaml#/$defs/Mac}
+                    channel: {type: integer}
+        country: {type: string}
+        sae: {type: boolean, description: The gateway can host WPA3.}
+        networks:
+          type: array
+          description: The networks an access point can be bridged to.
+          items:
+            type: object
+            properties:
+              id: {type: string}
+              label: {type: string}
+              address: {$ref: schemas/common.yaml#/$defs/Ipv4}
+        route:
+          type: object
+          properties:
+            via: {enum: [wifi, ethernet, cellular, usb-cellular, other]}
+            iface: {type: string}
+        hostname: {type: string}
+        uplink: {type: string, description: The radio the first Wi-Fi uplink is on.}
+        uplinks:
+          type: array
+          maxItems: 4
+          items:
+            type: object
+            properties:
+              id: {type: string}
+              iface: {type: string}
+              radio: {type: string}
+              ssid: {type: string}
+              up: {type: boolean}
+              address: {$ref: schemas/common.yaml#/$defs/Ipv4}
+        handover:
+          type: [object, 'null']
+          description: The Wi-Fi uplink moving from one network or radio to another, while it lasts and after.
+          properties:
+            iface: {type: string}
+            state: {enum: [joining, done, failed]}
+            radio: {type: string}
+            fromRadio: {type: string}
+            from: {type: string}
+            ssid: {type: string}
+            startedAt: {type: integer}
+            endedAt: {type: integer}
+            reason: {type: string}
+            failure:
+              type: [object, 'null']
+              properties:
+                code: {type: string}
+                detail: {type: string}
+                at: {type: string}
     CaptureRequest:
       type: object
       required: [interface]

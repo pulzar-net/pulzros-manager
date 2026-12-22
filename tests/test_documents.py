@@ -67,3 +67,33 @@ def test_a_station_rate_is_whole_megabits():
     stations = [{'id': 'sta', 'rate': 433}, {'id': 'sta2', 'rate': 0}, {'id': 'sta3', 'rate': 1.5}]
     raw = {'radios': [], 'interfaces': stations}
     assert [i['rate'] for i in documents.wireless(raw)['interfaces']] == [433, None, None]
+
+
+def test_radios():
+    page = documents.radios({
+        'radios': [{'id': 'radio0', 'band': '2g', 'present': True, 'hardware': 'SF19A28\x07',
+                    'channel': {'configured': 'auto', 'current': 6}, 'width': {'configured': 20, 'htmode': 'HE20'},
+                    'txpower': {'configured': None, 'current': 20, 'max': 20},
+                    'capabilities': {'known': True, 'modes': ['AP', 'managed', '<x>'], 'widths': [20, 40],
+                                     'channels': [{'channel': 6, 'mhz': 2437, 'dfs': False}, {'channel': 'x'}],
+                                     'room': {'ap': True, 'uplink': False}},
+                    'interfaces': [{'id': 'pulzr_ap_0', 'role': 'ap', 'owner': 'console', 'ssid': 'Doonie Shed',
+                                    'security': 'sae-mixed', 'key': 'hunter22', 'up': True,
+                                    'networks': [{'id': 'lan', 'label': 'LAN'}],
+                                    'clients': [{'mac': 'AA:BB:CC:DD:EE:FF', 'signal': -50}, {'mac': 'nope'}]},
+                                   {'id': 'pulzr_sta', 'role': 'uplink', 'ssid': 'Site'}]}],
+        'uplinks': [{'id': 'pulzr_sta2', 'iface': 'wwifi2', 'radio': 'radio1', 'ssid': 'Site', 'up': True,
+                     'address': '10.0.0.9'}, {'iface': 'eth9', 'radio': 'radio1'}],
+        'handover': {'state': 'joining', 'iface': 'wwifi2', 'radio': 'radio1'}})
+    r = page['radios'][0]
+    assert r['hardware'] == 'SF19A28' and r['channel'] == {'configured': 'auto', 'current': 6, 'mhz': None}
+    assert r['capabilities']['modes'] == ['AP', 'managed']
+    assert r['capabilities']['channels'] == [{'channel': 6, 'mhz': 2437, 'maxDbm': None, 'dfs': False}]
+    ap, sta = r['interfaces']
+    assert ap['clients'] == [{'mac': 'aa:bb:cc:dd:ee:ff', 'signal': -50, 'inactive': None, 'rx': None, 'tx': None}]
+    assert sta['clients'] is None, 'not said is not nobody'
+    assert [u['iface'] for u in page['uplinks']] == ['wwifi2'] and page['handover']['state'] == 'joining'
+    assert 'hunter22' not in repr(page)
+    bad = {'radios': [], 'handover': {'state': 'joining', 'iface': 'eth0; reboot'}}
+    assert documents.radios(bad)['handover'] is None
+    assert documents.radios({}) is None

@@ -16,4 +16,4 @@ The protocol itself is in spec/: manager.yaml (OpenAPI), mgmt.yaml
 """
 
 PROTOCOL = '1.0.0'
-__version__ = '0.1.1'
+__version__ = '0.1.2'

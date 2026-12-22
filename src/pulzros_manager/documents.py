@@ -361,6 +361,149 @@ def wireless(raw: Any) -> dict | None:
     return {'radios': radios, 'interfaces': ifaces}
 
 
+# ── the radios page (GET /api/radios) ───────────────────────────────────────
+
+RADIO_ROLES = ('uplink', 'ap', 'client', 'mesh', 'monitor', 'adhoc', 'other')
+RADIO_OWNERS = ('uplink', 'setup', 'console', 'radios', 'other')
+HANDOVER_STATES = ('joining', 'done', 'failed')
+ROUTE_VIA = ('wifi', 'ethernet', 'cellular', 'usb-cellular', 'other')
+_COUNTRY = re.compile(r'^([A-Z]{2}|00)$')
+_HTMODE = re.compile(r'^[A-Z]{1,4}[0-9]{2,3}[+-]?$')
+_STANDARD = re.compile(r'^[a-z0-9]{1,4}$')
+_MODE = re.compile(r'^[A-Za-z]{1,16}$')
+_FAILURE = re.compile(r'^[a-z_]{1,32}$')
+
+
+def _country(value: Any) -> str | None:
+    return value if isinstance(value, str) and _COUNTRY.match(value) else None
+
+
+def _device(value: Any) -> str | None:
+    return value if isinstance(value, str) and DEVICE.match(value) else None
+
+
+def _failure(raw: Any) -> dict | None:
+    if not isinstance(raw, dict) or not isinstance(raw.get('code'), str) or not _FAILURE.match(raw['code']):
+        return None
+    return {'code': raw['code'], 'detail': line(raw.get('detail'), 200), 'at': line(raw.get('at'), 40)}
+
+
+def _station(c: Any) -> dict | None:
+    address = mac(c.get('mac')) if isinstance(c, dict) else None
+    if not address:
+        return None
+    return {'mac': address, 'signal': count(c.get('signal'), -150, 0), 'inactive': count(c.get('inactive')),
+            'rx': count(c.get('rx'), 0, 10 ** 8), 'tx': count(c.get('tx'), 0, 10 ** 8)}
+
+
+def _radio_interface(i: Any) -> dict | None:
+    if not isinstance(i, dict) or not _wifi_id(i.get('id')):
+        return None
+    security, clients = i.get('security'), i.get('clients')
+    return {
+        'id': i['id'],
+        'role': i.get('role') if i.get('role') in RADIO_ROLES else 'other',
+        'owner': i.get('owner') if i.get('owner') in RADIO_OWNERS else 'other',
+        'mode': line(i.get('mode'), 16),
+        'ssid': line(i.get('ssid'), 32),
+        'meshId': line(i.get('meshId'), 32),
+        'security': security if isinstance(security, str) and _WIFI_SECURITY.match(security) else 'none',
+        'networks': [{'id': n['id'], 'label': line(n.get('label'), 40) or n['id']}
+                     for n in (i.get('networks') or [])[:4] if isinstance(n, dict) and _wifi_id(n.get('id'))],
+        'hidden': i.get('hidden') is True,
+        'isolate': i.get('isolate') is True,
+        'enabled': i.get('enabled') is not False,
+        'ifname': _device(i.get('ifname')),
+        'up': i.get('up') is True,
+        # None, not [], when the gateway did not say: an access point that
+        # could not be read is not one nobody is on.
+        'clients': [x for x in map(_station, clients[:128]) if x] if isinstance(clients, list) else None,
+        'signal': count(i.get('signal'), -150, 0),
+        'bssid': mac(i.get('bssid')),
+        'channel': count(i.get('channel'), 1, 255),
+    }
+
+
+def _radio(r: Any) -> dict | None:
+    if not isinstance(r, dict) or not _wifi_id(r.get('id')):
+        return None
+    channel = r.get('channel') if isinstance(r.get('channel'), dict) else {}
+    width = r.get('width') if isinstance(r.get('width'), dict) else {}
+    power = r.get('txpower') if isinstance(r.get('txpower'), dict) else {}
+    caps = r.get('capabilities') if isinstance(r.get('capabilities'), dict) else {}
+    room = caps.get('room') if isinstance(caps.get('room'), dict) else {}
+    configured, htmode, standards = channel.get('configured'), width.get('htmode'), r.get('standards')
+    return {
+        'id': r['id'],
+        'phy': _device(r.get('phy')),
+        'present': r.get('present') is True,
+        'band': r.get('band') if r.get('band') in WIFI_BANDS else '2g',
+        'hardware': line(r.get('hardware'), 80),
+        'standards': ([s for s in standards[:8] if isinstance(s, str) and _STANDARD.match(s)]
+                      if isinstance(standards, list) else None),
+        'enabled': r.get('enabled') is not False,
+        'up': r.get('up') is True,
+        'channel': {'configured': 'auto' if configured == 'auto' else (count(configured, 1, 255) or 'auto'),
+                    'current': count(channel.get('current'), 1, 255), 'mhz': count(channel.get('mhz'), 2000, 70000)},
+        'width': {'configured': count(width.get('configured'), 5, 320) or 20,
+                  'htmode': htmode if isinstance(htmode, str) and _HTMODE.match(htmode) else None},
+        'txpower': {k: count(power.get(k), 0, 40) for k in ('configured', 'current', 'max')},
+        'country': _country(r.get('country')),
+        'sharedChannel': r.get('sharedChannel') is True,
+        'capabilities': {
+            'known': caps.get('known') is True,
+            'modes': [m for m in (caps.get('modes') or [])[:8] if isinstance(m, str) and _MODE.match(m)],
+            'channels': [{'channel': c['channel'], 'mhz': count(c.get('mhz'), 2000, 70000),
+                          'maxDbm': count(c.get('maxDbm'), 0, 40), 'dfs': c.get('dfs') is True}
+                         for c in (caps.get('channels') or [])[:80]
+                         if isinstance(c, dict) and count(c.get('channel'), 1, 255)],
+            'widths': [w for w in (caps.get('widths') or [])[:6] if count(w, 5, 320)],
+            'family': line(caps.get('family'), 24),
+            'room': {k: room.get(k) is True for k in ('ap', 'uplink', 'known')},
+        },
+        'interfaces': [x for x in map(_radio_interface, (r.get('interfaces') or [])[:16]) if x],
+    }
+
+
+def radios(raw: Any) -> dict | None:
+    """The console's radios page: each radio, its settings and what it can
+    do, each network it hosts or joins with the stations on it, and the Wi-Fi
+    uplinks and their handover. None from a gateway without the page. Never a
+    key: the gateway sends none."""
+    if not isinstance(raw, dict) or not isinstance(raw.get('radios'), list):
+        return None
+    route = raw.get('route') if isinstance(raw.get('route'), dict) else {}
+    handover = raw.get('handover') if isinstance(raw.get('handover'), dict) else None
+    if handover and not (handover.get('state') in HANDOVER_STATES and uplink(handover.get('iface'))):
+        handover = None
+    uplinks_ = []
+    for u in (raw.get('uplinks') or [])[:4]:
+        if isinstance(u, dict) and uplink(u.get('iface')) and _wifi_id(u.get('radio')):
+            uplinks_.append({'id': _wifi_id(u.get('id')) or u['iface'], 'iface': u['iface'], 'radio': u['radio'],
+                             'ssid': line(u.get('ssid'), 32) or '', 'up': u.get('up') is True,
+                             'address': ipv4(u.get('address'))})
+    return {
+        'radios': [x for x in map(_radio, raw['radios'][:8]) if x],
+        'country': _country(raw.get('country')),
+        'sae': raw.get('sae') is True,
+        'networks': [{'id': n['id'], 'label': line(n.get('label'), 40) or n['id'], 'address': ipv4(n.get('address'))}
+                     for n in (raw.get('networks') or [])[:8] if isinstance(n, dict) and _wifi_id(n.get('id'))],
+        'route': {'via': route.get('via') if route.get('via') in ROUTE_VIA else None,
+                  'iface': _device(route.get('iface'))},
+        'hostname': hostname(raw.get('hostname')),
+        'uplink': _wifi_id(raw.get('uplink')),
+        'uplinks': uplinks_,
+        'handover': {
+            'iface': handover['iface'], 'state': handover['state'],
+            'radio': _wifi_id(handover.get('radio')) or '',
+            'fromRadio': _wifi_id(handover.get('fromRadio')) or '',
+            'from': uplink(handover.get('from')) or '', 'ssid': line(handover.get('ssid'), 32) or '',
+            'startedAt': count(handover.get('startedAt')), 'endedAt': count(handover.get('endedAt')),
+            'reason': line(handover.get('reason'), 200), 'failure': _failure(handover.get('failure')),
+        } if handover else None,
+    }
+
+
 # ── the LAN ─────────────────────────────────────────────────────────────────
 
 LAN_POLICIES = ('parkeze', 'internet')
