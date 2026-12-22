@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pulzros-manager"
-version = "0.1.2"
+version = "0.2.0"
 description = "Manage PulzrOS gateways: the gateway management protocol, its spec, and the pieces of a manager built on it"
 license = "MIT"
 requires-python = ">=3.11"

@@ -107,5 +107,13 @@ status, answer = console.call(eui, 'pat@example.net', 'POST', 'lan/policy',
 ```
 
 Sessions are kept per gateway and person for most of their hour. A manager
-that reaches gateways through a relay of its own passes its own `Transport`.
-`allowed=` limits the routes a client may call.
+that reaches gateways through a relay of its own passes its own `Transport`,
+whose one method, `open`, returns the gateway's answer with its body still to
+read. `allowed=` limits the routes a client may call.
+
+Where the route to a gateway is decided per request (which relay, whose
+network), `console.via(transport)` is the same console through that transport,
+sharing its sessions; `via(allowed=...)` gives a caller routes of its own.
+`console.open(...)` leaves the answer open to stream, as a packet capture
+needs, and `console.upload(...)` sends a file, such as a firmware image,
+without reading it into memory.

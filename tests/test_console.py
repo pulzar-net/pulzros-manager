@@ -15,7 +15,7 @@ class Gateway:
         self.sessions = {}
         self.calls = []
 
-    def send(self, gateway, method, path, body, headers):
+    def open(self, gateway, method, path, body, headers):
         self.calls.append((method, path, dict(headers)))
         if path == '/api/auth/sso':
             n = str(len(self.sessions) + 1) * 8
@@ -27,7 +27,11 @@ class Gateway:
             return Reply(401, {}, b'{"error": "Sign in."}')
         if method == 'POST' and headers.get('X-Pulzr-CSRF') != self.sessions[cookie]:
             return Reply(403, {}, b'{"error": "CSRF"}')
-        return Reply(200, {}, json.dumps({'path': path, 'body': json.loads(body) if body else None}).encode())
+        if isinstance(body, bytes):
+            body = json.loads(body)
+        elif body is not None and not isinstance(body, bytes):
+            body = body.read().decode()
+        return Reply(200, {}, json.dumps({'path': path, 'body': body}).encode())
 
 
 def test_calls_sign_in_once_and_again_after_a_reboot():
@@ -49,10 +53,67 @@ def test_allowed_routes():
 
 def test_a_refused_sign_in():
     class Refusing:
-        def send(self, *a):
+        def open(self, *a):
             return Reply(401, {}, b'{"error": "That handoff token is not valid."}')
     with pytest.raises(ConsoleError, match='not valid'):
         Console(Refusing(), lambda e, s: 'x').call(EUI, 'pat', 'GET', 'gnss')
+
+
+def test_views_share_sessions_and_keep_their_own_routes():
+    gateway, signer = Gateway(), Signer.generate()
+    console = Console(gateway, lambda eui, subject: signer.sign_in(eui, subject), allowed=frozenset({('GET', 'gnss')}))
+    console.call(EUI, 'pat', 'GET', 'gnss')
+    capture = console.via(allowed={('GET', 'capture/download'): None})
+    assert capture.call(EUI, 'pat', 'GET', 'capture/download', query='id=1')[0] == 200
+    with pytest.raises(ConsoleError):
+        capture.call(EUI, 'pat', 'GET', 'gnss')
+    other = Gateway()
+    other.sessions = gateway.sessions
+    assert console.via(other).call(EUI, 'pat', 'GET', 'gnss')[0] == 200
+    assert other.calls == [('GET', '/api/gnss', other.calls[0][2])]  # signed in already
+    assert sum(1 for c in gateway.calls if c[1] == '/api/auth/sso') == 1
+
+
+def test_an_open_answer_streams_and_a_401_is_closed_before_the_retry():
+    closed = []
+
+    class Streaming(Gateway):
+        def open(self, gateway, method, path, body, headers):
+            reply = super().open(gateway, method, path, body, headers)
+
+            class Open:
+                status, headers = reply.status, reply.headers
+
+                def chunks(self, size=65536):
+                    yield from (reply.body[:3], reply.body[3:])
+
+                def close(self):
+                    closed.append(reply.status)
+            return Open()
+
+    gateway, signer = Streaming(), Signer.generate()
+    console = Console(gateway, lambda eui, subject: signer.sign_in(eui, subject))
+    console.call(EUI, 'pat', 'GET', 'gnss')
+    gateway.sessions.clear()
+    closed.clear()
+    response = console.open(EUI, 'pat', 'GET', 'capture/download', query='id=1')
+    assert json.loads(b''.join(response.chunks()))['path'] == '/api/capture/download?id=1'
+    assert closed == [401, 200]  # the 401, then the sign-in; the answer is the caller's to close
+    response.close()
+    assert closed[-1] == 200
+
+
+def test_an_upload_streams_a_file_and_keeps_to_the_allowed_routes():
+    import io
+    gateway, signer = Gateway(), Signer.generate()
+    console = Console(gateway, lambda eui, subject: signer.sign_in(eui, subject),
+                      allowed=frozenset({('POST', 'system/firmware')}))
+    status, answer = console.upload(EUI, 'pat', 'system/firmware', io.BytesIO(b'image'),
+                                     {'X-Pulzr-Manifest': 'm'})
+    assert (status, answer['body']) == (200, 'image')
+    assert gateway.calls[-1][2]['X-Pulzr-Manifest'] == 'm'
+    with pytest.raises(ConsoleError):
+        console.upload(EUI, 'pat', 'system/reboot', b'')
 
 
 def test_redacted():

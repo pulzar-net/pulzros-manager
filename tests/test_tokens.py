@@ -49,9 +49,10 @@ def test_recovery_challenges():
     signature = signer.challenge(challenge, now=1000)
     signer.key.public_key().verify(base64.b64decode(signature), challenge.encode())
     signer.challenge(challenge + '.shell', now=1000)
-    for bad, now in ((challenge, 1000 + 86401), (challenge, 1000 - 3601), ('x.y.z', 1000)):
-        with pytest.raises(TokenError):
+    for bad, now, status in ((challenge, 1000 + 86401, 410), (challenge, 1000 - 3601, 400), ('x.y.z', 1000, 400)):
+        with pytest.raises(TokenError) as refused:
             signer.challenge(bad, now=now)
+        assert refused.value.status == status
 
 
 def test_keys_round_trip():

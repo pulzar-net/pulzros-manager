@@ -40,7 +40,13 @@ CHALLENGE_MAX_AHEAD = 3600
 
 
 class TokenError(ValueError):
-    """A request to sign something that must not be signed."""
+    """A request to sign something that must not be signed. `status` is the
+    HTTP status to answer with: 410 for a challenge too old to sign."""
+
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.message = message
+        self.status = status
 
 
 def _encode(payload: dict) -> str:
@@ -126,7 +132,8 @@ class Signer:
             raise TokenError('That is not a recovery challenge.')
         age = (now if now is not None else time.time()) - int(m.group(3))
         if age > CHALLENGE_MAX_AGE:
-            raise TokenError('That challenge is more than a day old. Generate a fresh one on the gateway.')
+            raise TokenError('That challenge is more than a day old. Generate a fresh one on the gateway.',
+                             status=410)
         if age < -CHALLENGE_MAX_AHEAD:
             raise TokenError("That challenge is dated in the future. Check the gateway's clock.")
         return base64.b64encode(self.key.sign(challenge.strip().encode())).decode()
