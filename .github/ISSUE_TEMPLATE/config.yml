@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/pulzar-net/pulzros-manager/security/policy
+    about: Email security@pulzr.net or report it privately. Do not open a public issue.
+  - name: A problem on the gateway itself
+    url: https://github.com/pulzar-net/PulzrOS/issues
+    about: Bugs in PulzrOS, its console or a board go to the PulzrOS repository.
+  - name: Documentation
+    url: https://oss.pulzr.net/pulzros-manager/
+    about: The protocol, the library and the reference server.

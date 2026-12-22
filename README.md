@@ -1,4 +1,26 @@
-# pulzros-manager
+<h1 align="center">pulzros-manager</h1>
+
+<p align="center">
+  The management protocol for PulzrOS gateways, a Python library for managers, and a reference server.
+</p>
+
+<p align="center">
+  <a href="https://github.com/pulzar-net/pulzros-manager/actions/workflows/ci.yml"><img src="https://github.com/pulzar-net/pulzros-manager/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://pypi.org/project/pulzros-manager/"><img src="https://img.shields.io/pypi/v/pulzros-manager" alt="PyPI"></a>
+  <a href="https://pypi.org/project/pulzros-manager/"><img src="https://img.shields.io/pypi/pyversions/pulzros-manager" alt="Python"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/pulzar-net/pulzros-manager" alt="License: MIT"></a>
+  <a href="https://oss.pulzr.net/pulzros-manager/"><img src="https://img.shields.io/badge/docs-oss.pulzr.net-047857" alt="Docs"></a>
+</p>
+
+<p align="center">
+  <a href="https://oss.pulzr.net/pulzros-manager/"><b>Documentation</b></a> ·
+  <a href="https://oss.pulzr.net/pulzros-manager/protocol.html">Protocol</a> ·
+  <a href="https://oss.pulzr.net/pulzros-manager/reference-server.html">Reference server</a> ·
+  <a href="https://github.com/pulzar-net/PulzrOS">PulzrOS</a> ·
+  <a href="https://github.com/pulzar-net/pulzros-manager/releases">Releases</a>
+</p>
+
+---
 
 Manage [PulzrOS](https://github.com/pulzar-net/PulzrOS) gateways: the
 protocol a gateway speaks to whatever manages it, written down as OpenAPI and
@@ -72,6 +94,16 @@ python scripts/bundle.py dist/spec   # the spec as three self-contained JSON fil
 Protocol changes are additions only within a major version; see
 [Versioning](https://oss.pulzr.net/pulzros-manager/versioning.html).
 
+## Contributing
+
+Fixes, protocol proposals and documentation are welcome. Read
+[CONTRIBUTING.md](CONTRIBUTING.md); commits are signed off under the DCO.
+
+## Security
+
+Report vulnerabilities to **security@pulzr.net**, not in an issue. See
+[SECURITY.md](SECURITY.md).
+
 ## License
 
-MIT. Maintained by Pulzar.
+[MIT](LICENSE). Maintained by Pulzar.

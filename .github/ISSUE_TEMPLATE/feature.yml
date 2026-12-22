@@ -1,0 +1,16 @@
+name: Feature or protocol change
+description: Something the library, the reference server or the protocol should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do as a manager, and what stops you.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How you would solve it. For a protocol change, the routes, messages or fields it adds.

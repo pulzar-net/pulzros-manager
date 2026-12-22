@@ -14,7 +14,14 @@ keywords = ["pulzros", "openwrt", "gateway", "iot", "fleet", "mqtt"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Framework :: Flask",
+    "Typing :: Typed",
     "Topic :: System :: Networking",
 ]
 # The claims, facts, documents and manager modules need nothing; each other
@@ -31,6 +38,8 @@ test = ["pulzros-manager[reference]", "pytest", "jsonschema>=4.20", "referencing
 
 [project.urls]
 Homepage = "https://oss.pulzr.net/pulzros-manager/"
+Documentation = "https://oss.pulzr.net/pulzros-manager/"
+Changelog = "https://github.com/pulzar-net/pulzros-manager/releases"
 Source = "https://github.com/pulzar-net/pulzros-manager"
 Issues = "https://github.com/pulzar-net/pulzros-manager/issues"
 

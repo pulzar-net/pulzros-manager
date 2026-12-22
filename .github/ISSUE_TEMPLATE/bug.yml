@@ -1,0 +1,31 @@
+name: Bug
+description: Something in the library, the reference server or the spec does not work.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `pip show pulzros-manager`, or the commit.
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: pulzros
+    attributes:
+      label: PulzrOS version
+      description: The gateway's PULZR_VERSION, if a gateway was involved.
+      placeholder: 0.7.25
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The traceback or the document that was read wrongly. Remove addresses, keys, tokens and site names.
+      render: text
