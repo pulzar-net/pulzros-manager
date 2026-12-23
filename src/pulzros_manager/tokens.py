@@ -29,7 +29,8 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 EUI = re.compile(r'^[0-9a-f]{16}$')
-CHALLENGE = re.compile(r'^([0-9a-f]{16})\.([0-9a-f]{24})\.(-?[0-9]{1,12})(\.shell)?$')
+NONCE = re.compile(r'^[0-9a-f]{24}$')
+ISSUED = re.compile(r'^-?[0-9]{1,12}$')
 MAX_TTL = 3600
 DEFAULT_TTL = 300
 # A gateway enforces ten minutes on its challenges itself; a manager refuses
@@ -127,10 +128,21 @@ class Signer:
         `<eui>.<nonce>.<issued>`, or the same with `.shell` for one whose
         session may drop to a root shell. Whether this person may recover
         this gateway is the caller's to decide first."""
-        m = CHALLENGE.match((challenge or '').strip().lower())
-        if not m:
+        # A technician types this from the gateway's screen, so a refusal
+        # names the part that is wrong.
+        parts = (challenge or '').strip().lower().split('.')
+        if len(parts) == 4 and parts[3] == 'shell':
+            parts = parts[:3]
+        if len(parts) != 3:
             raise TokenError('That is not a recovery challenge.')
-        age = (now if now is not None else time.time()) - int(m.group(3))
+        eui, nonce, issued = parts
+        if not EUI.match(eui):
+            raise TokenError('That challenge does not name a gateway.')
+        if not NONCE.match(nonce):
+            raise TokenError('Malformed challenge nonce.')
+        if not ISSUED.match(issued):
+            raise TokenError('Malformed challenge timestamp.')
+        age = (now if now is not None else time.time()) - int(issued)
         if age > CHALLENGE_MAX_AGE:
             raise TokenError('That challenge is more than a day old. Generate a fresh one on the gateway.',
                              status=410)

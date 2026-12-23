@@ -53,6 +53,13 @@ def test_recovery_challenges():
         with pytest.raises(TokenError) as refused:
             signer.challenge(bad, now=now)
         assert refused.value.status == status
+    for bad, words in ((f'{challenge}.root', 'That is not a recovery challenge.'),
+                       (f'{EUI[:15]}.{"a" * 24}.1000', 'That challenge does not name a gateway.'),
+                       (f'{EUI}.{"g" * 24}.1000', 'Malformed challenge nonce.'),
+                       (f'{EUI}.{"a" * 24}.soon', 'Malformed challenge timestamp.')):
+        with pytest.raises(TokenError) as refused:
+            signer.challenge(bad, now=1000)
+        assert refused.value.message == words
 
 
 def test_keys_round_trip():
