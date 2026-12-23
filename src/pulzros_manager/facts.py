@@ -514,8 +514,11 @@ RADIO_ID = re.compile(r'^(usb|uart|lan)-[a-z0-9._-]{1,96}$')
 _ADAPTER = re.compile(r'^[a-z0-9][a-z0-9-]{1,62}$')
 _HEX4 = re.compile(r'^[0-9a-f]{4}$')
 BUSES = ('usb', 'uart', 'lan')
-PROTOCOLS = ('zigbee', 'zwave', 'thread', 'ble')
-NCPS = ('ezsp', 'znp', 'deconz', 'zwave-serial', 'spinel', 'hci')
+# lorawan: a USB concentrator pulzr-probe names (a RAK5146's STM32). It was
+# dropped here, and the console listed the concentrator again beside its
+# LoRaWAN row as a radio it could not name.
+PROTOCOLS = ('zigbee', 'zwave', 'thread', 'ble', 'lorawan')
+NCPS = ('ezsp', 'znp', 'deconz', 'zwave-serial', 'spinel', 'hci', 'sx130x')
 RADIO_STATES = ('free', 'unidentified', 'in-use', 'missing', 'unsupported', 'failed')
 PROBES = ('ok', 'no-answer', 'unavailable', 'not-allowed', 'error')
 USES = ('modbus',)

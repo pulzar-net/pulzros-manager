@@ -64,6 +64,14 @@ def test_radios_are_clipped():
     assert radios['modems'] is None and radios['usb'] is None
 
 
+def test_a_usb_concentrator_keeps_its_protocol():
+    radios = facts.radio_list({'detected': [
+        {'id': 'usb-0483_5740-335837503035', 'bus': 'usb', 'state': 'in-use', 'adapter': 'semtech-sx130x-usb',
+         'label': 'LoRaWAN concentrator (USB)', 'protocol': 'lorawan', 'protocols': ['lorawan'], 'ncp': 'sx130x'},
+    ]})
+    assert (radios[0]['protocol'], radios[0]['protocols'], radios[0]['ncp']) == ('lorawan', ['lorawan'], 'sx130x')
+
+
 def test_lock():
     lock = facts.lock({'usb': {'locked': 2, 'off': True}, 'sim': {'pinned': True, 'state': 'ok'},
                        'blocked': [{'at': 5, 'kind': 'usb', 'port': '1-1', 'id': '0bda:8153:x', 'label': '<b>'}]})

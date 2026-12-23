@@ -331,7 +331,7 @@ $defs:
       protocols:
         type: array
         items: {$ref: '#/$defs/RadioProtocol'}
-      ncp: {enum: [ezsp, znp, deconz, zwave-serial, spinel, hci]}
+      ncp: {enum: [ezsp, znp, deconz, zwave-serial, spinel, hci, sx130x]}
       firmware: {type: string, maxLength: 64}
       ezsp: {type: integer, minimum: 0, maximum: 255}
       chip: {type: string, maxLength: 64}
@@ -343,7 +343,7 @@ $defs:
         enum: [modbus]
 
   RadioProtocol:
-    enum: [zigbee, zwave, thread, ble]
+    enum: [zigbee, zwave, thread, ble, lorawan]
 
   UsbIds:
     type: object
