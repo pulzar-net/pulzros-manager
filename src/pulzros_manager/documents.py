@@ -669,17 +669,19 @@ def region_plan(raw: Any) -> dict | None:
     on, and the plans a person may still choose between. None before it."""
     if not isinstance(raw, dict):
         return None
+    country = raw.get('country')
+    choices = raw.get('choices')
     return {
         'region': _plan(raw.get('region')),
         'setBy': _one_of(raw.get('setBy'), ('person', 'detected', 'board')),
         'band': raw.get('band') if isinstance(raw.get('band'), str) and _BAND.match(raw['band']) else None,
         'bandSource': _one_of(raw.get('bandSource'), ('factory',)),
         'factoryPlan': _plan(raw.get('factoryPlan')),
-        'country': raw.get('country') if isinstance(raw.get('country'), str) and _COUNTRY.match(raw['country']) else None,
+        'country': country if isinstance(country, str) and _COUNTRY.match(country) else None,
         'countrySource': _one_of(raw.get('countrySource'), ('gnss', 'modem', 'map')),
         'plan': _plan(raw.get('plan')),
         'planSource': _one_of(raw.get('planSource'), ('factory', 'country')),
-        'choices': [p for p in raw.get('choices') or [] if _plan(p)][:16] if isinstance(raw.get('choices'), list) else [],
+        'choices': [p for p in choices if _plan(p)][:16] if isinstance(choices, list) else [],
         'mismatch': _one_of(raw.get('mismatch'), ('band', 'plan', 'unsupported')),
     }
 
