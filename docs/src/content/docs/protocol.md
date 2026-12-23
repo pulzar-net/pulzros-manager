@@ -51,6 +51,15 @@ it is handed. Pushes (`lan`, `uplinks`, `dns`, `wireless`, `ports`) are the
 same documents the read operations answer with, sent when they change and
 again on each connect, so a missed push heals at the next.
 
+One push is different: `power`, sent by the power-fail handler the moment a
+gateway's input power fails (`lost`), a battery takes over (`battery`) or the
+power comes back before the stored charge runs out (`mains`, with
+`outSeconds`). It goes out on seconds of charge, so it carries the gateway's
+uptime and `at: null`, and the manager's receipt time is when it happened.
+It is not sent again on connect: the report's `power` is the state that
+heals, and its `reboots` names a loss the gateway did not live through as
+the cause `power`. `documents.power_push` and `facts.power` read them.
+
 ## 3. Manager to gateway, the console API
 
 Every setting is behind the gateway's console API, which a person's browser

@@ -109,3 +109,14 @@ def test_radios():
     bad = {'radios': [], 'handover': {'state': 'joining', 'iface': 'eth0; reboot'}}
     assert documents.radios(bad)['handover'] is None
     assert documents.radios({}) is None
+
+
+def test_power_push():
+    assert documents.power_push({'input': 'lost', 'uptime': 86412}) == \
+        {'input': 'lost', 'uptime': 86412, 'outSeconds': None, 'battery': None}
+    assert documents.power_push({'input': 'mains', 'uptime': 86415, 'outSeconds': 3})['outSeconds'] == 3
+    assert documents.power_push({'input': 'battery', 'uptime': 1, 'battery': {
+        'state': 'ok', 'remainingPercent': 82, 'voltage': 12.6, 'secret': 'x'}})['battery'] == \
+        {'state': 'ok', 'remainingPercent': 82, 'voltage': 12.6}
+    assert documents.power_push({'input': 'sideways'}) is None
+    assert documents.power_push('lost') is None

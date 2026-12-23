@@ -32,3 +32,8 @@ def test_state():
     assert mqtt.parse_state(f'parkeze/gateway/{EUI}/mgmt/state', b'') == (EUI, None)
     assert mqtt.parse_state(f'parkeze/gateway/{EUI}/mgmt/state', b'{"lan": {}}') == (EUI, {'lan': {}})
     assert mqtt.parse_state(f'parkeze/gateway/{EUI}/mgmt/state', b'[]') is None
+
+
+def test_a_power_push_has_no_clock_time(example):
+    push = mqtt.parse_push(f'parkeze/gateway/{EUI}/mgmt/response', json.dumps(example('push-power.json')))
+    assert push.kind == 'power' and push.at is None and push.result == {'input': 'lost', 'uptime': 86412}

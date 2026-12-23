@@ -93,7 +93,12 @@ $defs:
       id: {const: push}
       ok: {const: true}
       push: {$ref: '#/$defs/PushKind'}
-      at: {$ref: common.yaml#/$defs/UnixTime}
+      at:
+        description: >
+          When it was sent. null on a power push, which goes out on seconds of
+          stored charge and spends none of them reading the clock: the
+          manager's receipt time is when it happened.
+        anyOf: [{$ref: common.yaml#/$defs/UnixTime}, {type: 'null'}]
       result: {type: object}
     oneOf:
       - properties: {push: {const: lan}, result: {$ref: '#/$defs/Lan'}}
@@ -101,9 +106,26 @@ $defs:
       - properties: {push: {const: dns}, result: {$ref: '#/$defs/Dns'}}
       - properties: {push: {const: wireless}, result: {$ref: '#/$defs/Wireless'}}
       - properties: {push: {const: ports}, result: {$ref: '#/$defs/Ports'}}
+      - properties: {push: {const: power}, result: {$ref: '#/$defs/PowerPush'}}
 
   PushKind:
-    enum: [lan, uplinks, dns, wireless, ports]
+    enum: [lan, uplinks, dns, wireless, ports, power]
+
+  PowerPush:
+    description: >
+      The power-fail input, the moment it changes (pulzr-power). Unlike the
+      other pushes it is no read operation's document and is not sent again
+      at connect: the report's power is the state that heals. lost: the input
+      failed and the gateway runs on stored charge, which may last seconds;
+      battery: a battery took over; mains: it came back before the charge ran
+      out, after outSeconds.
+    type: object
+    required: [input]
+    properties:
+      input: {enum: [lost, battery, mains]}
+      uptime: {type: integer, minimum: 0}
+      outSeconds: {type: integer, minimum: 0}
+      battery: {$ref: facts.yaml#/$defs/Battery}
 
   Status:
     type: object

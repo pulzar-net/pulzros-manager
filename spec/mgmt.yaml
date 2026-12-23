@@ -131,6 +131,9 @@ components:
       title: Push
       payload: {$ref: schemas/channel.yaml#/$defs/Push}
       examples:
+        - name: power
+          summary: The input power failed; the gateway runs on stored charge.
+          payload: {id: push, ok: true, push: power, at: null, result: {input: lost, uptime: 86412}}
         - name: uplinks
           payload:
             id: push

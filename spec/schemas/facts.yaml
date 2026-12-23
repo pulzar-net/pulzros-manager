@@ -143,6 +143,80 @@ $defs:
       radios: {anyOf: [{type: 'null'}, {$ref: '#/$defs/Radios'}]}
       thread: {anyOf: [{type: 'null'}, {$ref: '#/$defs/Thread'}]}
       lock: {anyOf: [{type: 'null'}, {$ref: '#/$defs/LockFacts'}]}
+      reboots:
+        description: Its reboots, newest first, each with why. null when it could not say.
+        anyOf:
+          - type: 'null'
+          - type: array
+            maxItems: 10
+            items: {$ref: '#/$defs/Reboot'}
+      power:
+        description: >
+          Its input power and the losses before it. null on a gateway without a
+          power-fail input.
+        anyOf: [{type: 'null'}, {$ref: '#/$defs/Power'}]
+
+  Reboot:
+    description: >
+      One reboot as pulzr-reboot recorded it. The cause is written before the
+      gateway goes down, or worked out at the next boot: power is a loss the
+      power-fail input saw, watchdog the hardware watchdog's reset, unknown
+      neither (PulzrOS before 0.7.35 filed that as power).
+    type: object
+    required: [boot, cause]
+    properties:
+      boot: {type: string, maxLength: 64, description: The boot id of the boot the reboot started.}
+      cause: {enum: [asked, install, health, recovery, power, watchdog, unknown]}
+      detail: {type: [string, 'null'], maxLength: 200}
+      by: {type: [string, 'null'], maxLength: 80}
+      uptime: {type: [integer, 'null'], minimum: 0, description: Seconds it had been up when it went down.}
+      at:
+        description: When it went down; null when its clock was not set.
+        anyOf: [{$ref: common.yaml#/$defs/UnixTime}, {type: 'null'}]
+
+  Power:
+    description: >
+      pulzr-power status. Ages rather than clock times, because the power may
+      fail before the clock is set.
+    type: object
+    required: [input, history]
+    properties:
+      input:
+        description: >
+          What it runs on: mains, lost (the input is out and only its stored
+          charge holds it up) or battery.
+        enum: [mains, lost, battery]
+      lostAgo: {type: [integer, 'null'], minimum: 0, description: Seconds since the input failed, while it is out.}
+      battery: {anyOf: [{type: 'null'}, {$ref: '#/$defs/Battery'}]}
+      history:
+        type: array
+        maxItems: 10
+        items: {$ref: '#/$defs/PowerEvent'}
+
+  Battery:
+    description: The battery that holds the gateway up, as its board reads it.
+    type: object
+    properties:
+      state: {enum: [starting, ok, absent, unanswered, error]}
+      readAgo: {type: integer, minimum: 0}
+      voltage: {type: number}
+      remainingPercent: {type: number}
+
+  PowerEvent:
+    description: >
+      One power loss, newest first: restored, the input came back before the
+      charge ran out, after outSeconds; rebooted, it did not, and boot is the
+      reboot's in reboots.
+    type: object
+    required: [boot, outcome]
+    properties:
+      at:
+        description: When the input failed; null when its clock was not set.
+        anyOf: [{$ref: common.yaml#/$defs/UnixTime}, {type: 'null'}]
+      boot: {type: string, maxLength: 64}
+      uptime: {type: [integer, 'null'], minimum: 0}
+      outcome: {enum: [restored, rebooted]}
+      outSeconds: {type: [integer, 'null'], minimum: 0}
 
   System:
     description: >

@@ -21,6 +21,7 @@ EXAMPLES = {
     'request.json': 'channel.yaml#/$defs/Request',
     'push-uplinks.json': 'channel.yaml#/$defs/Push',
     'push-dns.json': 'channel.yaml#/$defs/Push',
+    'push-power.json': 'channel.yaml#/$defs/Push',
 }
 
 

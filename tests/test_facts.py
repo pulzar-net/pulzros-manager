@@ -90,3 +90,31 @@ def test_a_modem_kind_is_a_known_word_or_none():
     assert facts.modem_kind('hilink') == 'hilink'
     for bad in (None, '', 'QMI', 'hilink ', 1, True, ['at'], {'kind': 'at'}):
         assert facts.modem_kind(bad) is None
+
+
+def test_reboots():
+    raw = [{'boot': 'b2', 'cause': 'power', 'detail': 'The input power failed.', 'by': '', 'uptime': 900,
+            'at': 1797600000},
+           {'boot': 'b1', 'cause': 'unknown', 'detail': None, 'by': None, 'uptime': None, 'at': 5},
+           {'boot': 'b1', 'cause': 'asked'}, {'boot': 'x', 'cause': 'sideways'}, 'no']
+    assert facts.clean({'reboots': raw})['reboots'] == [
+        {'boot': 'b2', 'cause': 'power', 'detail': 'The input power failed.', 'by': None, 'uptime': 900,
+         'at': 1797600000},
+        {'boot': 'b1', 'cause': 'unknown', 'detail': None, 'by': None, 'uptime': None, 'at': None}]
+    assert facts.clean({'reboots': None}) == {'reboots': None}
+    assert len(facts.reboots([{'boot': str(i), 'cause': 'asked'} for i in range(20)])) == 10
+
+
+def test_power():
+    raw = {'input': 'lost', 'lostAgo': 4, 'battery': None,
+           'history': [{'at': 1797600000, 'boot': 'b2', 'uptime': 50, 'outcome': 'restored', 'outSeconds': 3},
+                       {'at': None, 'boot': 'b1', 'uptime': 900, 'outcome': 'rebooted', 'outSeconds': 7},
+                       {'boot': 'b0', 'outcome': 'exploded'}]}
+    assert facts.clean({'power': raw})['power'] == {
+        'input': 'lost', 'lostAgo': 4, 'battery': None,
+        'history': [{'at': 1797600000, 'boot': 'b2', 'uptime': 50, 'outcome': 'restored', 'outSeconds': 3},
+                    {'at': None, 'boot': 'b1', 'uptime': 900, 'outcome': 'rebooted', 'outSeconds': None}]}
+    assert facts.power({'input': 'mains', 'lostAgo': 9, 'history': 'x'}) == \
+        {'input': 'mains', 'lostAgo': None, 'battery': None, 'history': []}
+    assert facts.clean({'power': None}) == {'power': None}
+    assert facts.power({'input': 'nuclear'}) is None

@@ -883,3 +883,24 @@ def clean(kind: str, raw: Any) -> dict | None:
     """uplinks, dns, ports or wireless, by name. `lan` has its own shape,
     see lan()."""
     return PUSHED[kind](raw)
+
+
+# ── power ───────────────────────────────────────────────────────────────────
+
+def power_push(raw: Any) -> dict | None:
+    """A `power` push: the moment the input power failed (lost), the battery
+    took over (battery, with its charge) or it came back before the charge
+    ran out (mains, with how long it was out). None for anything else.
+
+    Sent by the power-fail handler while the gateway runs on seconds of
+    stored charge, so it carries the gateway's uptime and no clock time: the
+    manager's own receipt time is when it happened."""
+    from . import facts
+    if not isinstance(raw, dict) or raw.get('input') not in facts.POWER_INPUTS:
+        return None
+    return {
+        'input': raw['input'],
+        'uptime': count(raw.get('uptime')),
+        'outSeconds': count(raw.get('outSeconds')) if raw['input'] == 'mains' else None,
+        'battery': facts.battery(raw.get('battery')) if raw['input'] == 'battery' else None,
+    }

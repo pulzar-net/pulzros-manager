@@ -82,6 +82,10 @@ def clean(facts: Any) -> dict:
         out['speedtest'] = speedtest_latest(facts['speedtest'])
     if 'rakPower' in facts:
         out['rakPower'] = rak_power(facts['rakPower'])
+    if 'reboots' in facts:
+        out['reboots'] = reboots(facts['reboots'])
+    if 'power' in facts:
+        out['power'] = power(facts['power'])
     if 'stats' in facts:
         out['stats'] = stats(facts['stats'])
     if 'addons' in facts:
@@ -699,4 +703,91 @@ def lock(value: Any) -> dict | None:
         'sim': {'pinned': sim.get('pinned') is True,
                 'state': sim.get('state') if sim.get('state') in SIM_STATES else 'unpinned'},
         'blocked': blocked,
+    }
+
+
+# ── reboots and power ───────────────────────────────────────────────────────
+
+# Why it went down (pulzr-reboot): recorded before it did (asked, install,
+# health, recovery; power when the power-fail input fired), or worked out at
+# the next boot (watchdog; unknown when nothing was recorded and the
+# watchdog did not fire). PulzrOS before 0.7.35 filed that last as power.
+REBOOT_CAUSES = ('asked', 'install', 'health', 'recovery', 'power', 'watchdog', 'unknown')
+MAX_REBOOTS = 10
+# A clock time before this is a gateway whose clock was not set yet.
+_SET_CLOCK = 1_600_000_000
+
+
+def _unix(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > _SET_CLOCK else None
+
+
+def reboots(value: Any) -> list | None:
+    """The gateway's reboots, newest first, each boot once and at most ten;
+    None for anything that is not a list."""
+    if not isinstance(value, list):
+        return None
+    out: list = []
+    seen: set = set()
+    for r in value:
+        if not isinstance(r, dict):
+            continue
+        boot, cause = _text(r.get('boot'), 64), r.get('cause')
+        if not boot or cause not in REBOOT_CAUSES or boot in seen:
+            continue
+        seen.add(boot)
+        out.append({
+            'boot': boot, 'cause': cause,
+            'detail': documents.line(r.get('detail'), 200), 'by': documents.line(r.get('by'), 80),
+            'uptime': _int(r.get('uptime'), 0, 2 ** 31), 'at': _unix(r.get('at')),
+        })
+        if len(out) == MAX_REBOOTS:
+            break
+    return out
+
+
+# What the gateway runs on (pulzr-power): mains; lost, the input gone and
+# only its stored charge holding it up; battery.
+POWER_INPUTS = ('mains', 'lost', 'battery')
+POWER_OUTCOMES = ('restored', 'rebooted')
+
+
+def battery(value: Any) -> dict | None:
+    """The battery holding a gateway up, as its board reads it."""
+    if not isinstance(value, dict):
+        return None
+    return _drop_none({
+        'state': value.get('state') if value.get('state') in BATTERY_STATES else None,
+        'readAgo': _int(value.get('readAgo'), 0, 2 ** 31),
+        'voltage': _number(value.get('voltage')),
+        'remainingPercent': _number(value.get('remainingPercent')),
+    })
+
+
+def power(value: Any) -> dict | None:
+    """The input power now and the losses before it, newest first; None on a
+    gateway without a power-fail input. A loss it lived through is restored,
+    with how long the input was out; one its charge did not outlast is
+    rebooted, and its boot is the reboot's in `reboots`."""
+    if not isinstance(value, dict) or value.get('input') not in POWER_INPUTS:
+        return None
+    history: list = []
+    for e in value.get('history') if isinstance(value.get('history'), list) else []:
+        if not isinstance(e, dict) or e.get('outcome') not in POWER_OUTCOMES:
+            continue
+        boot = _text(e.get('boot'), 64)
+        if not boot:
+            continue
+        history.append({
+            'at': _unix(e.get('at')), 'boot': boot, 'uptime': _int(e.get('uptime'), 0, 2 ** 31),
+            'outcome': e['outcome'],
+            'outSeconds': _int(e.get('outSeconds'), 0, 2 ** 31) if e['outcome'] == 'restored' else None,
+        })
+        if len(history) == MAX_REBOOTS:
+            break
+    return {
+        'input': value['input'],
+        'lostAgo': _int(value.get('lostAgo'), 0, 2 ** 31) if value['input'] != 'mains' else None,
+        'battery': battery(value.get('battery')),
+        'history': history,
     }

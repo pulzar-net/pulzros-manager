@@ -43,7 +43,7 @@ ACTIONS = frozenset({'restart-forwarder', 'detect-concentrator', 'detect-gps', '
                      'lan-adopted', 'lan-policy', 'lan-reserve', 'lan-address', 'lan-tunnel', 'lan-ignore',
                      'broker-password', 'wifi-networks', 'reboot', 'place'})
 OPS = READS | ACTIONS
-PUSH_KINDS = ('lan', 'uplinks', 'dns', 'wireless', 'ports')
+PUSH_KINDS = ('lan', 'uplinks', 'dns', 'wireless', 'ports', 'power')
 # The agent's answers are capped at this; a larger one arrives as a refusal.
 MAX_ANSWER = 8192
 DEFAULT_TIMEOUT = 15
