@@ -971,6 +971,7 @@ paths:
                 type: object
                 properties:
                   region: {type: string, pattern: '^[A-Z]{2,3}[0-9]{3}(_[A-Z0-9]{1,8})?$'}
+                  regionPlan: {$ref: '#/components/schemas/RegionPlan'}
                   backhaul:
                     type: object
                     properties:
@@ -993,7 +994,10 @@ paths:
               type: object
               required: [region]
               properties:
-                region: {enum: [US915, EU868, AU915, AS923, IN865, KR920, RU864]}
+                region:
+                  description: One of regionPlan.choices; any other is refused.
+                  type: string
+                  pattern: '^[A-Z]{2,3}[0-9]{3}(_[A-Z0-9]{1,8})?$'
       responses:
         '200': {$ref: '#/components/responses/Done'}
   /lorawan/backhaul:
@@ -1142,6 +1146,32 @@ paths:
 
 components:
   schemas:
+    RegionPlan:
+      description: >
+        How the LoRaWAN region plan is known (PulzrOS 0.7.30+). The band comes
+        from the unit's factory record, the country from its position (its
+        GNSS or modem fix, else the manager's map position sent with the
+        `place` operation), and the plan from the two. A choice is left only
+        where they allow more than one plan this gateway carries.
+      type: object
+      properties:
+        region: {type: [string, 'null'], description: The plan in use.}
+        setBy: {enum: [person, detected, board]}
+        band: {type: [string, 'null'], description: 'The band in MHz, as "902-928".'}
+        bandSource: {enum: [factory, null]}
+        factoryPlan: {type: [string, 'null'], description: The plan the factory record names.}
+        country: {type: [string, 'null'], pattern: '^[A-Z]{2}$'}
+        countrySource: {enum: [gnss, modem, map, null]}
+        plan: {type: [string, 'null'], description: The plan detection settles on.}
+        planSource: {enum: [factory, country, null]}
+        legal: {type: [array, 'null'], items: {type: string}, description: The plans the country allows; null when unknown.}
+        choices: {type: array, items: {type: string}, description: The plans a person may pick; empty where there is nothing to choose.}
+        mismatch:
+          description: >
+            band, the card's band is not legal in the country; plan, the plan
+            in use is not one the band and country allow; unsupported, no plan
+            this gateway carries is legal there.
+          enum: [band, plan, unsupported, null]
     RadioAp:
       type: object
       required: [radio, ssid]

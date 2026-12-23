@@ -651,19 +651,55 @@ def lan(report: Any, at: datetime | None = None) -> tuple[dict | None, list]:
 
 # ── console reads ───────────────────────────────────────────────────────────
 
+def _plan(value: Any) -> str | None:
+    return value if isinstance(value, str) and _REGION.match(value) else None
+
+
+def _one_of(value: Any, allowed: tuple[str, ...]) -> str | None:
+    return value if value in allowed else None
+
+
+_BAND = re.compile(r'^[0-9]{3}(-[0-9]{3})?$')
+_COUNTRY = re.compile(r'^[A-Z]{2}$')
+
+
+def region_plan(raw: Any) -> dict | None:
+    """`regionPlan` of GET /api/lorawan/status (PulzrOS 0.7.30+): the band the
+    card was built for, the country the gateway is in, the plan they settle
+    on, and the plans a person may still choose between. None before it."""
+    if not isinstance(raw, dict):
+        return None
+    return {
+        'region': _plan(raw.get('region')),
+        'setBy': _one_of(raw.get('setBy'), ('person', 'detected', 'board')),
+        'band': raw.get('band') if isinstance(raw.get('band'), str) and _BAND.match(raw['band']) else None,
+        'bandSource': _one_of(raw.get('bandSource'), ('factory',)),
+        'factoryPlan': _plan(raw.get('factoryPlan')),
+        'country': raw.get('country') if isinstance(raw.get('country'), str) and _COUNTRY.match(raw['country']) else None,
+        'countrySource': _one_of(raw.get('countrySource'), ('gnss', 'modem', 'map')),
+        'plan': _plan(raw.get('plan')),
+        'planSource': _one_of(raw.get('planSource'), ('factory', 'country')),
+        'choices': [p for p in raw.get('choices') or [] if _plan(p)][:16] if isinstance(raw.get('choices'), list) else [],
+        'mismatch': _one_of(raw.get('mismatch'), ('band', 'plan', 'unsupported')),
+    }
+
+
 def lorawan(status: Any) -> dict | None:
-    """GET /api/lorawan/status: the region, whether uplinks may use cellular,
-    and whether they wait for a free link."""
+    """GET /api/lorawan/status: the region and how it was detected, whether
+    uplinks may use cellular, and whether they wait for a free link."""
     if not isinstance(status, dict):
         return None
-    region = status.get('region')
     backhaul = status.get('backhaul') if isinstance(status.get('backhaul'), dict) else {}
     buffer = status.get('buffer') if isinstance(status.get('buffer'), dict) else {}
     return {
-        'region': region if isinstance(region, str) and _REGION.match(region) else None,
+        'region': _plan(status.get('region')),
+        'regionPlan': region_plan(status.get('regionPlan')),
         'allowCellular': flag(backhaul.get('allowCellular')),
         'sending': flag(backhaul.get('sending')),
         'buffer': flag(buffer.get('enabled')),
+        # Holding needs storage for its queue, and a broker to run it on.
+        'persistent': flag(buffer.get('persistent')),
+        'brokerRunning': flag(buffer.get('running')),
     }
 
 

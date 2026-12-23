@@ -18,7 +18,12 @@ $defs:
         description: set-lora-cellular's one argument.
         type: boolean
     additionalProperties:
-      description: The operation's own arguments (ip, port, seconds, mac, policy, name, radio, use, ...).
+      description: >
+        The operation's own arguments (ip, port, seconds, mac, policy, name,
+        radio, use, latitude, longitude, ...). `place` takes latitude and
+        longitude: the position the manager's map has for the gateway, which
+        it detects its LoRaWAN region plan from when it has no fix of its own;
+        the answer is the region plan as GET /api/lorawan/status gives it.
 
   Op:
     enum:
@@ -60,6 +65,7 @@ $defs:
       - broker-password
       - wifi-networks
       - reboot
+      - place
 
   Response:
     description: >

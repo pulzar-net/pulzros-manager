@@ -41,7 +41,7 @@ READS = frozenset({'status', 'lorawan', 'backhaul', 'storage', 'firmware', 'cell
 ACTIONS = frozenset({'restart-forwarder', 'detect-concentrator', 'detect-gps', 'set-lora-cellular',
                      'radio-identify', 'radio-assign', 'lan-forward', 'lan-unforward', 'lan-announce',
                      'lan-adopted', 'lan-policy', 'lan-reserve', 'lan-address', 'lan-tunnel', 'lan-ignore',
-                     'broker-password', 'wifi-networks', 'reboot'})
+                     'broker-password', 'wifi-networks', 'reboot', 'place'})
 OPS = READS | ACTIONS
 PUSH_KINDS = ('lan', 'uplinks', 'dns', 'wireless', 'ports')
 # The agent's answers are capped at this; a larger one arrives as a refusal.

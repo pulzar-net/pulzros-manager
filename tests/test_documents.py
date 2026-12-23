@@ -54,13 +54,25 @@ def test_lan():
 
 def test_console_reads():
     assert documents.lorawan({'region': 'US915', 'backhaul': {'allowCellular': False}}) == {
-        'region': 'US915', 'allowCellular': False, 'sending': None, 'buffer': None}
+        'region': 'US915', 'regionPlan': None, 'allowCellular': False, 'sending': None, 'buffer': None,
+        'persistent': None, 'brokerRunning': None}
     cell = documents.cellular({'cellular': {'enabled': True, 'modem': {
         'present': True, 'model': 'EG25-G',
         'slots': [{'slot': 1, 'present': True, 'active': True}, {'slot': 2, 'present': False}]}}})
     assert cell['slot'] == 1 and cell['modem']['model'] == 'EG25-G'
     lock = documents.lock_status({'usb': {'ports': [{'port': '1-1', 'mode': 'locked'}]}})
     assert lock['usb']['ports'][0]['mode'] == 'locked'
+
+
+def test_region_plan():
+    plan = documents.lorawan({'region': 'US915', 'regionPlan': {
+        'region': 'US915', 'setBy': 'detected', 'band': '902-928', 'bandSource': 'factory', 'factoryPlan': 'US915',
+        'country': 'AU', 'countrySource': 'map', 'plan': None, 'planSource': None,
+        'choices': ['AU915', 'AS923_2', 'not a plan'], 'mismatch': 'plan'}})['regionPlan']
+    assert plan['band'] == '902-928' and plan['country'] == 'AU' and plan['countrySource'] == 'map'
+    assert plan['choices'] == ['AU915', 'AS923_2'] and plan['mismatch'] == 'plan'
+    odd = documents.region_plan({'setBy': 'root', 'band': '915 MHz', 'country': 'usa', 'choices': 'US915'})
+    assert odd['setBy'] is None and odd['band'] is None and odd['country'] is None and odd['choices'] == []
 
 
 def test_a_station_rate_is_whole_megabits():
