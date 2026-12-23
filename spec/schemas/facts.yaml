@@ -161,7 +161,7 @@ $defs:
       One reboot as pulzr-reboot recorded it. The cause is written before the
       gateway goes down, or worked out at the next boot: power is a loss the
       power-fail input saw, watchdog the hardware watchdog's reset, unknown
-      neither (PulzrOS before 0.7.35 filed that as power).
+      neither (PulzrOS before 0.7.36 filed that as power).
     type: object
     required: [boot, cause]
     properties:

@@ -711,7 +711,7 @@ def lock(value: Any) -> dict | None:
 # Why it went down (pulzr-reboot): recorded before it did (asked, install,
 # health, recovery; power when the power-fail input fired), or worked out at
 # the next boot (watchdog; unknown when nothing was recorded and the
-# watchdog did not fire). PulzrOS before 0.7.35 filed that last as power.
+# watchdog did not fire). PulzrOS before 0.7.36 filed that last as power.
 REBOOT_CAUSES = ('asked', 'install', 'health', 'recovery', 'power', 'watchdog', 'unknown')
 MAX_REBOOTS = 10
 # A clock time before this is a gateway whose clock was not set yet.
