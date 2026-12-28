@@ -1,0 +1,7 @@
+{
+  "result": [
+    {"eui": "9483c4fffe18a2b0", "name": "North barn", "org": "Example Farms", "opens": "tui", "seen": "2 min ago"},
+    {"eui": "9483c4fffe18a2b1", "name": null, "org": null, "opens": "shell", "seen": null}
+  ],
+  "withoutCertificates": 1
+}
