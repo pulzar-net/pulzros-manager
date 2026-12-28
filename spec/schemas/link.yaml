@@ -1,0 +1,451 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://oss.pulzr.net/pulzros-manager/schemas/link.yaml
+title: Reaching gateways through a WireGuard hub
+description: >
+  What a decision service sends gateway-link (link.yaml) to reach one gateway,
+  or a device behind it, for one request, and what it answers: the target, the
+  credential block, the commands, device web UI sessions, the hub's peer set
+  and status, and the audit events written for every use of a credential.
+  gateway-link keeps no inventory and decides nothing; every call carries
+  what it needs.
+$defs:
+  Credential:
+    description: >
+      Write-only. Used once for the request that carries it, then dropped;
+      never logged, stored (but see basic and digest in wg-gateway-link docs/sign-in.md) or
+      returned. Each use is an audit event.
+    type: object
+    required: [kind, secret]
+    properties:
+      kind:
+        type: string
+        enum: [basic, digest, form, ssh-password, ssh-key, telnet]
+      username:
+        description: No ':' for basic and digest.
+        type: string
+        maxLength: 256
+      secret:
+        description: >
+          The password, or for ssh-key the private key (OpenSSH or PEM;
+          Ed25519, ECDSA or RSA). At most 16 KiB; no NUL; no line breaks for
+          ssh-password and telnet.
+        type: string
+        minLength: 1
+        maxLength: 16384
+        writeOnly: true
+      recipe:
+        description: A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+        type: string
+        pattern: '^[a-z0-9][a-z0-9._-]{0,63}(/[a-z0-9][a-z0-9._-]{0,63})?(@[0-9A-Za-z.+-]{1,32})?$'
+      recipeDocument:
+        description: A declarative recipe inline (wg-gateway-link docs/recipes.md).
+        $ref: '#/$defs/LoginRecipe'
+      form:
+        description: The plain form login, when no recipe is named.
+        type: object
+        properties:
+          path: {type: string, pattern: '^/', default: /login}
+          usernameField: {type: string, default: username}
+          passwordField: {type: string, default: password}
+    additionalProperties: false
+
+  AuditContext:
+    description: >
+      Copied into the audit events of this use: who asked, and why. Keys are
+      identifiers; values are short strings, numbers or booleans.
+    type: object
+    propertyNames: {pattern: '^[A-Za-z][A-Za-z0-9_]{0,31}$'}
+    additionalProperties:
+      type: [string, number, boolean]
+
+  LoginRecipe:
+    description: A declarative login recipe. wg-gateway-link docs/recipes.md is the reference.
+    type: object
+    required: [recipe]
+    properties:
+      recipe: {const: 1}
+      kind: {type: string, enum: [form, basic, digest, telnet], default: form}
+      steps:
+        type: array
+        maxItems: 8
+        items: {$ref: '#/$defs/LoginStep'}
+      inject:
+        type: object
+        properties:
+          headers: {type: object, additionalProperties: {type: string}}
+        additionalProperties: false
+      logout: {$ref: '#/$defs/LoginRequest'}
+      probe: {type: string, pattern: '^/', default: /}
+      idleSeconds: {type: integer, minimum: 30, maximum: 1800}
+      telnet:
+        type: object
+        properties:
+          usernamePrompt: {type: string, minLength: 1, maxLength: 64}
+          passwordPrompt: {type: string, minLength: 1, maxLength: 64}
+        additionalProperties: false
+
+  LoginRequest:
+    type: object
+    required: [path]
+    properties:
+      method: {type: string, enum: [GET, POST, PUT, PATCH, DELETE], default: GET}
+      path: {type: string, pattern: '^/'}
+      query: {type: object}
+      headers: {type: object, additionalProperties: {type: string}}
+      form: {type: object, additionalProperties: {type: string}}
+      json: {}
+      body: {type: string}
+
+  LoginStep:
+    allOf:
+      - $ref: '#/$defs/LoginRequest'
+      - type: object
+        properties:
+          extract:
+            type: object
+            propertyNames: {pattern: '^[A-Za-z0-9_]{1,64}$'}
+            additionalProperties:
+              type: object
+              required: [from]
+              properties:
+                from: {type: string, enum: [body, json, header, cookie]}
+                regex: {type: string, maxLength: 512}
+                pointer: {type: string}
+                name: {type: string}
+          expect:
+            type: object
+            properties:
+              status: {type: array, items: {type: integer, minimum: 100, maximum: 599}}
+              cookie: {type: string}
+              newCookie: {type: boolean}
+              bodyHas: {type: string, maxLength: 512}
+              bodyNot: {type: string, maxLength: 512}
+              locationNot: {type: string, maxLength: 512}
+
+  LinkTarget:
+    type: object
+    required: [mgmtHost]
+    properties:
+      mgmtHost: {$ref: common.yaml#/$defs/IpAddress}
+      mgmtSshPort:
+        $ref: '#/$defs/LinkPort'
+        default: 22
+      mgmtUiPort:
+        description: The web UI's port. Unset, the model's default.
+        $ref: '#/$defs/LinkPort'
+      mgmtUiScheme:
+        type: string
+        enum: [http, https]
+        default: http
+      mgmtUiVerify:
+        description: >
+          The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE
+          signs it; CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified.
+        type: string
+      model:
+        description: A key of the models catalog; selects the status and restart commands.
+        type: string
+      sshUser: {type: string}
+      sshHostKey:
+        description: The host key the gateway reported for itself. Unset, the known_hosts file.
+        $ref: '#/$defs/SshPublicKeyLine'
+      sshKeyId:
+        description: A key from POST /ssh/keys.
+        type: string
+        pattern: '^[0-9a-f]{32}$'
+      sshCertificate:
+        description: An OpenSSH certificate for that key, signed by a CA the gateway trusts.
+        type: string
+      fleetKey:
+        description: false never offers the fleet key to this gateway.
+        type: boolean
+        default: true
+
+  LanForward:
+    description: A client on the gateway's LAN, through the forward the gateway opened.
+    type: object
+    required: [target, port]
+    properties:
+      target:
+        type: object
+        required: [mgmtHost]
+        properties:
+          mgmtHost: {$ref: common.yaml#/$defs/IpAddress}
+      port:
+        description: One of LAN_FORWARD_PORTS (default 40000-40015).
+        $ref: '#/$defs/LinkPort'
+      label: {type: string, maxLength: 64}
+
+  Credentialed:
+    allOf:
+      - $ref: '#/$defs/LinkTarget'
+      - type: object
+        properties:
+          credential:
+            allOf:
+              - $ref: '#/$defs/Credential'
+              - properties:
+                  kind: {enum: [ssh-key, ssh-password]}
+          audit: {$ref: '#/$defs/AuditContext'}
+
+  ExecRequest:
+    allOf:
+      - $ref: '#/$defs/Credentialed'
+      - type: object
+        required: [command]
+        properties:
+          command: {type: string, minLength: 1, maxLength: 8192}
+          stdin: {type: string, contentEncoding: base64, description: At most 8 MiB decoded.}
+          timeout: {type: number, minimum: 1, maximum: 90, default: 30}
+
+  ExecResult:
+    type: object
+    required: [exitStatus, timedOut, truncated, stdout, stderr]
+    properties:
+      exitStatus: {type: [integer, 'null']}
+      timedOut: {type: boolean}
+      truncated: {type: boolean}
+      stdout: {type: string, contentEncoding: base64}
+      stderr: {type: string, contentEncoding: base64}
+
+  CommandStatus:
+    type: object
+    required: [gatewayId, model, exitStatus, output]
+    properties:
+      gatewayId: {type: string}
+      model: {type: string}
+      exitStatus: {type: [integer, 'null']}
+      output: {type: string}
+
+  RestartResult:
+    type: object
+    required: [exitStatus, output]
+    properties:
+      exitStatus: {type: [integer, 'null']}
+      output: {type: string}
+
+  SpeedtestRequest:
+    allOf:
+      - $ref: '#/$defs/LinkTarget'
+      - type: object
+        required: [mgmtUiPort]
+        properties:
+          seconds: {type: integer, minimum: 3, maximum: 15, default: 10}
+
+  SpeedResult:
+    type: object
+    required: [downloadMbps, uploadMbps, pingMs, bytesReceived, bytesSent]
+    properties:
+      downloadMbps: {type: number}
+      uploadMbps: {type: number}
+      pingMs: {type: number}
+      bytesReceived: {type: integer}
+      bytesSent: {type: integer}
+
+  SessionKey:
+    type: object
+    required: [keyId, publicKey]
+    properties:
+      keyId: {type: string, pattern: '^[0-9a-f]{32}$'}
+      publicKey: {$ref: '#/$defs/SshPublicKeyLine'}
+
+  HostKey:
+    type: object
+    required: [hostKey]
+    properties:
+      hostKey: {$ref: '#/$defs/SshPublicKeyLine'}
+
+  LinkHealth:
+    type: object
+    required: [status, models, sshKeyConfigured, network, cidrs, hub, sessionStore, plugins]
+    properties:
+      status: {const: ok}
+      models: {type: array, items: {type: string}}
+      sshKeyConfigured: {type: boolean}
+      network: {type: string}
+      cidrs: {type: array, items: {type: string}}
+      hub: {type: boolean}
+      tunnelUp: {type: [boolean, 'null']}
+      sessionStore: {type: string, enum: [shared, process]}
+      plugins: {type: array, items: {type: string}}
+    additionalProperties: true
+
+  UiSessionOpen:
+    allOf:
+      - $ref: '#/$defs/LinkTarget'
+      - type: object
+        required: [credential]
+        properties:
+          credential:
+            allOf:
+              - $ref: '#/$defs/Credential'
+              - properties:
+                  kind: {enum: [basic, digest, form]}
+          audit: {$ref: '#/$defs/AuditContext'}
+          idleSeconds: {type: integer, minimum: 30, maximum: 1800}
+          ttlSeconds: {type: integer, minimum: 60, maximum: 43200}
+
+  UiSessionOpened:
+    type: object
+    required: [sessionId, cookie, setCookie, idleSeconds, expiresAt]
+    properties:
+      sessionId:
+        description: >
+          gateway-link's own session id. Give it to the browser as the cookie,
+          or send it as X-Gateway-Session. It is the only thing of the
+          sign-in that leaves this service.
+        type: string
+        pattern: '^[A-Za-z0-9_-]{40,64}$'
+      cookie:
+        type: object
+        required: [name, value]
+        properties:
+          name: {type: string}
+          value: {type: string}
+      setCookie: {type: string, description: A Set-Cookie value for the browser, HttpOnly and Secure.}
+      idleSeconds: {type: integer}
+      expiresAt: {type: integer, description: Unix seconds.}
+
+  UiSessionClosed:
+    type: object
+    required: [closed, signedOut]
+    properties:
+      closed: {const: true}
+      signedOut: {type: boolean, description: Whether the device's own logout ran and was answered.}
+
+  HubPeer:
+    description: >
+      A gateway (no `reach`) or a person's device (`reach`: the gateway
+      addresses it may open connections to, and nothing else).
+    type: object
+    required: [publicKey, address]
+    properties:
+      publicKey: {$ref: common.yaml#/$defs/WireguardKey}
+      address: {$ref: common.yaml#/$defs/Ipv4}
+      reach:
+        type: array
+        maxItems: 4096
+        items: {$ref: common.yaml#/$defs/Ipv4}
+
+  HubPeerSet:
+    type: object
+    required: [version, peers]
+    properties:
+      version: {type: string, minLength: 1, maxLength: 128}
+      peers: {type: array, items: {$ref: '#/$defs/HubPeer'}}
+
+  HubPeerSetApplied:
+    type: object
+    required: [version, peers]
+    properties:
+      version: {type: string}
+      peers: {type: integer, description: How many were kept; a device colliding with a gateway is left out.}
+
+  HubPeerState:
+    type: object
+    properties:
+      endpoint: {type: [string, 'null']}
+      latestHandshake: {type: integer, description: Unix seconds; 0 when never.}
+      rx: {type: integer}
+      tx: {type: integer}
+
+  HubStatus:
+    type: object
+    required: [publicKey, peers]
+    properties:
+      version: {type: [string, 'null'], description: The peer set the hub last applied.}
+      publicKey: {$ref: common.yaml#/$defs/WireguardKey}
+      peers:
+        type: object
+        additionalProperties: {$ref: '#/$defs/HubPeerState'}
+
+  HubPeerKeys:
+    type: object
+    required: [keys]
+    properties:
+      keys:
+        type: array
+        maxItems: 2000
+        items: {$ref: common.yaml#/$defs/WireguardKey}
+
+  LinkPort:
+    type: integer
+    minimum: 1
+    maximum: 65535
+
+  LinkGatewayId:
+    description: The caller's id for the gateway. Used in logs and audit events; never dialled.
+    type: string
+    minLength: 1
+
+  SshPublicKeyLine:
+    description: '`<type> <base64>`, the key half of a known_hosts line.'
+    type: string
+    pattern: '^(ssh-ed25519|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|ssh-rsa) [A-Za-z0-9+/]+={0,3}$'
+
+  CredentialUse:
+    description: >
+      The audit event for one use of a credential: a JSON log line, and a POST
+      to the audit webhook where one is configured (signed with HMAC-SHA256 of
+      the body in X-Audit-Signature). It never carries the secret, a cookie or
+      a session id; a session is named by a short digest of its id, enough to
+      tie its events together.
+    type: object
+    required: [event, at, kind, purpose, result, gatewayId]
+    properties:
+      event: {const: credential.use}
+      at:
+        description: When, UTC, to the second.
+        type: string
+        pattern: '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$'
+      kind:
+        type: string
+        enum: [basic, digest, form, ssh-password, ssh-key, telnet]
+      purpose:
+        description: What it was used for, e.g. ui-session, exec, status, restart, shell, session, lan-shell, lan-telnet.
+        type: string
+        pattern: '^[a-z][a-z0-9-]{0,31}$'
+      result:
+        description: ok, the device accepted it; refused, it did not; error, it could not be tried.
+        type: string
+        enum: [ok, refused, error]
+      gatewayId: {$ref: '#/$defs/LinkGatewayId'}
+      caller:
+        description: The client id of the decision service that sent it.
+        type: string
+      target:
+        description: The address and port it was used on.
+        type: string
+      recipe:
+        description: The login recipe used, or inline for one sent with the credential.
+        type: string
+      session:
+        description: The first 12 hex digits of sha256 of the device session's id, never the id.
+        type: string
+        pattern: '^[0-9a-f]{12}$'
+      detail:
+        description: Why, for a refusal or an error; never the device's answer, which may echo the secret.
+        type: string
+      context: {$ref: '#/$defs/AuditContext'}
+
+  UiSessionEvent:
+    description: The audit events that follow a device web UI session after its credential.use.
+    type: object
+    required: [event, at, gatewayId, session]
+    properties:
+      event: {type: string, enum: [session.open, session.close]}
+      at:
+        type: string
+        pattern: '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$'
+      gatewayId: {$ref: '#/$defs/LinkGatewayId'}
+      caller: {type: string}
+      target: {type: string}
+      session: {type: string, pattern: '^[0-9a-f]{12}$'}
+      reason:
+        description: On session.close.
+        type: string
+        enum: [closed, idle]
+      signedOut:
+        description: On session.close, whether the device's own logout ran and was answered.
+        type: boolean
+      context: {$ref: '#/$defs/AuditContext'}

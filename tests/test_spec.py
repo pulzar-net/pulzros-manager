@@ -22,6 +22,13 @@ EXAMPLES = {
     'push-uplinks.json': 'channel.yaml#/$defs/Push',
     'push-dns.json': 'channel.yaml#/$defs/Push',
     'push-power.json': 'channel.yaml#/$defs/Push',
+    'link-exec.json': 'link.yaml#/$defs/ExecRequest',
+    'link-peer-set.json': 'link.yaml#/$defs/HubPeerSet',
+    'link-ui-session.json': 'link.yaml#/$defs/UiSessionOpen',
+    'credential-use.json': 'link.yaml#/$defs/CredentialUse',
+    'gate-login.json': 'gate.yaml#/$defs/Login',
+    'gate-connection.json': 'gate.yaml#/$defs/Connection',
+    'gate-channel-open.json': 'gate.yaml#/$defs/ChannelOpen',
 }
 
 
@@ -46,7 +53,7 @@ def test_schema_files_are_json_schema(path):
     assert doc['$id'] == f'https://oss.pulzr.net/pulzros-manager/schemas/{path.name}'
 
 
-@pytest.mark.parametrize('name', ['manager', 'gateway', 'mgmt'])
+@pytest.mark.parametrize('name', ['manager', 'gateway', 'mgmt', 'link', 'gate'])
 def test_documents_load(name):
     doc = load(SPEC / f'{name}.yaml')
     assert doc.get('openapi', doc.get('asyncapi'))
@@ -70,7 +77,7 @@ def bundler():
     return module
 
 
-@pytest.mark.parametrize('name', ['manager', 'gateway', 'mgmt'])
+@pytest.mark.parametrize('name', ['manager', 'gateway', 'mgmt', 'link', 'gate'])
 def test_bundles_are_self_contained(name):
     doc = bundler().bundle(name)
     text = json.dumps(doc)
@@ -96,5 +103,13 @@ def test_bundles_are_self_contained(name):
 
 def test_manager_spec_is_openapi():
     from openapi_spec_validator import validate
-    for name in ('manager', 'gateway'):
+    for name in ('manager', 'gateway', 'link', 'gate'):
         validate(bundler().bundle(name))
+
+
+def test_a_credential_is_write_only():
+    """The secret is never in an answer or an audit event."""
+    link = load(SPEC / 'schemas' / 'link.yaml')['$defs']
+    assert link['Credential']['properties']['secret']['writeOnly'] is True
+    for name in ('CredentialUse', 'UiSessionEvent'):
+        assert not {'secret', 'password', 'cookie', 'sessionId'} & set(link[name]['properties'])

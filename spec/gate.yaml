@@ -1,0 +1,164 @@
+openapi: 3.1.0
+info:
+  title: SSH front door decision API
+  version: 1.0.0
+  summary: What ssh-gate asks the service that decides who may open which gateway.
+  description: |
+    ssh-gate (github.com/pulzar-net/ssh-gate) terminates SSH for people and
+    decides nothing: it asks a decision service about every key, login,
+    approval and channel, and relays each channel to it. This is the whole
+    API a decision service implements, under one base URL (`DECISION_URL`).
+    Its schemas are schemas/gate.yaml.
+
+    **Who is calling.** Every request carries the gate's own credential,
+    `Authorization: Bearer <token>` (an OAuth 2.0 client-credentials access
+    token, or a static token), `User-Agent: ssh-gate/<version>` and
+    `X-Real-IP: <the SSH client's address>`. Check the token on every
+    request, WebSocket upgrades included, and accept only the gate's
+    identity: only then believe `X-Real-IP` and `clientIp`.
+
+    **Failing closed.** The gate treats anything but the answers below as a
+    no: an error, a timeout, a status it does not expect, JSON it cannot
+    read. Errors are GateError with a 4xx or 5xx status.
+
+    **WebSockets** are listed as GET operations answering 101. Every message
+    is binary and its first byte is its type: 0x00 control (a JSON object),
+    0x01 data, 0x02 stderr (from the gateway only).
+
+    Within version 1, changes are additions only: new optional keys, new
+    paths. Both sides ignore keys they do not know.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: '{decision}'
+    variables:
+      decision:
+        default: https://api.example.com/internal/ssh-gate
+security:
+  - gate: []
+tags:
+  - name: Logins
+  - name: Channels
+
+paths:
+  /keys/check:
+    post:
+      tags: [Logins]
+      operationId: checkKey
+      summary: Whether a key is worth asking for a signature
+      description: >
+        Asked at most MAX_KEYS_OFFERED times per connection and PREAUTH_CHECKS
+        at once. Say only yes or no.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: schemas/gate.yaml#/$defs/KeyCheck}}}
+      responses:
+        '200':
+          description: '`known: true` for a key that may sign in; anything else is no.'
+          content: {application/json: {schema: {$ref: schemas/gate.yaml#/$defs/KeyKnown}}}
+        default: {$ref: '#/components/responses/Refused'}
+
+  /connections:
+    post:
+      tags: [Logins]
+      operationId: login
+      summary: A login, with its proof
+      description: >
+        Check the proof (Login says how), refuse a session identifier seen
+        before, and decide. A user name that matches no gateway is not an
+        error: answer without one and a terminal shows the gateway list.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: schemas/gate.yaml#/$defs/Login}}}
+      responses:
+        '201':
+          description: Approved, or pending a person's approval.
+          content: {application/json: {schema: {$ref: schemas/gate.yaml#/$defs/Connection}}}
+        default: {$ref: '#/components/responses/Refused'}
+
+  /connections/{connection}:
+    parameters: [{$ref: '#/components/parameters/Connection'}]
+    get:
+      tags: [Logins]
+      operationId: connectionStatus
+      summary: The connection's state, polled while it waits and rechecked while it lasts
+      responses:
+        '200':
+          description: Its state; refused, expired and closed end it.
+          content: {application/json: {schema: {$ref: schemas/gate.yaml#/$defs/ConnectionStatus}}}
+        '404': {description: Gone; ends the connection.}
+        '410': {description: Gone; ends the connection.}
+
+  /connections/{connection}/close:
+    parameters: [{$ref: '#/components/parameters/Connection'}]
+    post:
+      tags: [Logins]
+      operationId: closeConnection
+      summary: The client went away
+      requestBody:
+        content: {application/json: {schema: {$ref: schemas/gate.yaml#/$defs/Close}}}
+      responses:
+        '200': {description: Recorded.}
+
+  /connections/{connection}/gateways:
+    parameters: [{$ref: '#/components/parameters/Connection'}]
+    get:
+      tags: [Logins]
+      operationId: gatewayList
+      summary: The gateways this person may open
+      responses:
+        '200':
+          description: The list.
+          content: {application/json: {schema: {$ref: schemas/gate.yaml#/$defs/GatewayList}}}
+        default: {$ref: '#/components/responses/Refused'}
+
+  /connections/{connection}/channel:
+    parameters: [{$ref: '#/components/parameters/Connection'}]
+    get:
+      tags: [Channels]
+      operationId: channelSocket
+      summary: 'WebSocket: one SSH session channel (a shell, one command, or sftp)'
+      description: >
+        The gate's first frame is control, a ChannelOpen. Then from the gate:
+        data frames, `{"resize": {"cols", "rows"}}`, `{"eof": true}` and
+        `{"close": true}`. From the decision service: data and stderr frames,
+        then `{"exit": <status>}`, or `{"error": "..."}` to end it with exit
+        status 255; close the socket after either. How the channel reaches
+        the gateway is the decision service's: through gateway-link's session
+        socket (link.yaml) with a five-minute certificate for that gateway
+        alone (sshca), so the gate never holds a gateway credential.
+      responses:
+        '101': {description: The channel.}
+
+  /connections/{connection}/tunnel:
+    parameters: [{$ref: '#/components/parameters/Connection'}]
+    get:
+      tags: [Channels]
+      operationId: tunnelSocket
+      summary: 'WebSocket: one TCP channel, for ssh -J and ssh -W'
+      description: >
+        The gate's first frame is control, a TunnelOpen. Answer
+        `{"ready": true}` once the far end answers, or `{"error": "..."}`;
+        the gate waits TUNNEL_TIMEOUT seconds. Then data frames both ways,
+        unread, and `{"close": true}` from either side. A pending connection
+        gets no tunnel.
+      responses:
+        '101': {description: The tunnel.}
+
+components:
+  securitySchemes:
+    gate:
+      type: http
+      scheme: bearer
+      description: The gate's own identity; accept no other.
+  parameters:
+    Connection:
+      name: connection
+      in: path
+      required: true
+      schema: {type: string}
+  responses:
+    Refused:
+      description: A refusal; so is anything the gate does not expect.
+      content: {application/json: {schema: {$ref: schemas/gate.yaml#/$defs/GateError}}}

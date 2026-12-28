@@ -1,0 +1,14 @@
+{
+  "mgmtHost": "100.96.0.2",
+  "mgmtUiPort": 443,
+  "mgmtUiScheme": "https",
+  "model": "openwrt",
+  "credential": {
+    "kind": "form",
+    "username": "admin",
+    "secret": "example-password",
+    "recipe": "example/csrf-form@1"
+  },
+  "audit": {"ticket": "T-1042", "technician": "tech-7"},
+  "idleSeconds": 120
+}

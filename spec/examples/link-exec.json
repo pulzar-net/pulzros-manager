@@ -1,0 +1,7 @@
+{
+  "mgmtHost": "100.96.0.2",
+  "sshHostKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFh3cGxlLWhvc3Qta2V5LW5vdC1yZWFsLXRoaXM",
+  "credential": {"kind": "ssh-password", "username": "admin", "secret": "example-password"},
+  "command": "uptime",
+  "timeout": 10
+}

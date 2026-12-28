@@ -20,6 +20,7 @@ gateway in the field speaks it.
 ## PulzrOS and the spec
 
 Each release of this project attaches the bundled spec (`manager.json`,
-`gateway.json`, `mgmt.json`) to its GitHub release. PulzrOS is to pin a release by
+`gateway.json`, `mgmt.json`, and `link.json` and `gate.json` for the services
+beside a manager) to its GitHub release. PulzrOS is to pin a release by
 tag and check that its routes, operations and pushes are the ones the spec
 names.

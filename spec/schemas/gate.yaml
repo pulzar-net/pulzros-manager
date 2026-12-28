@@ -1,0 +1,182 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://oss.pulzr.net/pulzros-manager/schemas/gate.yaml
+title: An SSH front door's decisions
+description: >
+  What ssh-gate asks a decision service (gate.yaml) about every key, login,
+  approval and channel, and the answers it acts on. The gate decides
+  nothing; anything but these answers is a no.
+$defs:
+  SshPublicKey:
+    description: '`<type> <base64>`, as in an authorized_keys line, without options or comment.'
+    type: string
+    pattern: '^(ssh-ed25519|sk-ssh-ed25519@openssh\.com|ecdsa-sha2-nistp(256|384|521)|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/]+={0,3}$'
+
+  GateError:
+    description: A refusal. `error` is printed on the person's terminal, so it is written for them.
+    type: object
+    required: [error]
+    properties:
+      error: {type: string}
+      reason: {type: string, description: A short code.}
+
+  KeyCheck:
+    description: Before the client signs anything, whether this key is worth asking for a signature.
+    type: object
+    required: [publicKey]
+    properties:
+      publicKey: {$ref: '#/$defs/SshPublicKey'}
+
+  KeyKnown:
+    description: >
+      Yes or no, and nothing more: the caller is not authenticated yet, and
+      this is how a scanner would learn which keys are known.
+    type: object
+    required: [known]
+    properties:
+      known: {type: boolean}
+
+  Login:
+    description: >
+      A login with its proof. Check it yourself (RFC 4252 section 7): the
+      request's user is `username`, its service ssh-connection, its method
+      publickey and its signed flag true; its algorithm one accepted (never
+      ssh-rsa, which is SHA-1, nor DSA) and the signature's the same; its
+      key blob `publicKey`'s; the signature verifies with that key over
+      string(sessionId) || request. ssh_keys.verify_userauth does exactly
+      this. Record sessionId and refuse one seen before.
+    type: object
+    required: [publicKey, username, sessionId, request, signature]
+    properties:
+      publicKey: {$ref: '#/$defs/SshPublicKey'}
+      username:
+        description: What the person typed before the @, usually a gateway's name or id.
+        type: string
+        maxLength: 256
+      sessionId: {type: string, contentEncoding: base64, description: The connection's exchange hash.}
+      request:
+        description: The client's SSH_MSG_USERAUTH_REQUEST, from its message type byte (50) through the public key blob.
+        type: string
+        contentEncoding: base64
+      signature: {type: string, contentEncoding: base64, description: The SSH signature that followed it.}
+      clientIp: {type: string, description: Believe it only from the gate's own identity.}
+      clientVersion: {type: string, maxLength: 255}
+
+  ConnectionState:
+    type: string
+    enum: [pending, approved, refused, expired, closed]
+
+  GateGateway:
+    description: A gateway, by the decision service's id. `eui` is read as `id` when `id` is absent.
+    type: object
+    properties:
+      id: {type: string}
+      eui: {type: string}
+      name: {type: string}
+
+  Connection:
+    description: The answer to a login.
+    type: object
+    required: [connection, state]
+    properties:
+      connection: {type: string, description: The decision service's id for it, used in every path after.}
+      state:
+        description: approved, or pending while a person approves it in a browser. Anything else is refused.
+        type: string
+        enum: [pending, approved]
+      user: {type: string, description: Who it is, for the gate's log.}
+      gateway:
+        description: '{} when the user name named none: a terminal login then shows the gateway list.'
+        $ref: '#/$defs/GateGateway'
+      interval: {type: integer, minimum: 1, description: Seconds between status polls while it waits.}
+      approval:
+        description: For pending only. Single-use, bound to this connection, behind a sign-in.
+        type: object
+        required: [url]
+        properties:
+          url: {type: string, format: uri}
+          expiresIn: {type: integer, minimum: 1}
+      notice:
+        description: Printed when the name matched nothing; with reason ambiguous, shown above the gateway list.
+        type: object
+        properties:
+          message: {type: string}
+          reason: {type: string}
+
+  ConnectionStatus:
+    description: >
+      Asked every interval while a login waits, and every RECHECK_SECONDS for
+      as long as it lasts. refused, expired and closed end the connection:
+      a removed key, a revoked approval or a person no longer allowed in is
+      cut off within RECHECK_SECONDS.
+    type: object
+    required: [state]
+    properties:
+      state: {$ref: '#/$defs/ConnectionState'}
+      reason: {type: string}
+
+  Close:
+    type: object
+    properties:
+      reason: {type: string, description: e.g. client-closed. For the records only.}
+
+  GatewayList:
+    description: The gateways this person may open, for a terminal login whose user name named none.
+    type: object
+    required: [result]
+    properties:
+      result:
+        type: array
+        items:
+          type: object
+          required: [id, name]
+          properties:
+            id: {type: string}
+            name: {type: string, description: Shown with control characters removed.}
+            org: {type: string, description: Display text.}
+            seen: {type: string, description: Display text.}
+            opens: {type: string, enum: [shell, tui], description: tui labels the row Console.}
+      withoutCertificates:
+        description: Gateways the person could open but that cannot be reached yet, said under the list.
+        type: integer
+        minimum: 0
+
+  ChannelOpen:
+    description: >
+      The gate's first control frame on a channel socket. Check again that
+      this connection may open `gateway`: the gate only passes on what the
+      person chose.
+    type: object
+    required: [open, gateway]
+    properties:
+      open:
+        type: object
+        required: [kind]
+        properties:
+          kind: {type: string, enum: [shell, exec, sftp]}
+          command: {type: string, maxLength: 8192, description: For exec only; no NUL.}
+          pty:
+            description: Never with sftp.
+            anyOf:
+              - type: 'null'
+              - type: object
+                required: [term, cols, rows]
+                properties:
+                  term: {type: string, maxLength: 64}
+                  cols: {type: integer, minimum: 1, maximum: 1000}
+                  rows: {type: integer, minimum: 1, maximum: 1000}
+      gateway: {type: string, description: The gateway id chosen, from the login or the list.}
+
+  TunnelOpen:
+    description: >
+      The gate's first control frame on a tunnel socket (ssh -J, ssh -W).
+      `host` is a name as the person typed it, never an address the gate
+      resolved; what it reaches is the decision service's to decide.
+    type: object
+    required: [tunnel]
+    properties:
+      tunnel:
+        type: object
+        required: [host, port]
+        properties:
+          host: {type: string, pattern: '^[A-Za-z0-9.-]{1,253}$'}
+          port: {type: integer, minimum: 1, maximum: 65535}

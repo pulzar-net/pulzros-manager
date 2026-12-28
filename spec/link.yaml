@@ -1,0 +1,533 @@
+openapi: 3.1.0
+info:
+  title: gateway-link internal API
+  version: 1.0.0
+  summary: What a decision service calls on gateway-link to reach the devices behind its WireGuard hub.
+  description: |
+    What wg-gateway-link (github.com/pulzar-net/wg-gateway-link) serves, as
+    of its first release. Its schemas are schemas/link.yaml.
+
+    gateway-link decides nothing and keeps no inventory. A decision service
+    (a console, a dealer portal) decides who may open what, then calls this
+    API with the connection details for that one request.
+
+    **Authentication** is an OIDC client-credentials access token in
+    `Authorization: Bearer`, for the audience OIDC_AUDIENCE from the issuer
+    OIDC_ISSUER (https://github.com/pulzar-net/wg-gateway-link/blob/main/docs/configuration.md). Every route but `/health` requires
+    it; with no issuer or audience configured they answer 503.
+
+    **Reach.** Every address is a literal IP inside GATEWAY_VPN_CIDRS and
+    outside the cluster; anything else is refused with 409 before anything
+    is dialled.
+
+    **Errors** from gateway-link itself are `{"error": "..."}` and carry the
+    ERROR_HEADER header (default `X-Gateway-Link-Error`). Through the UI
+    proxy, a device's own answers never carry it.
+
+    **Credentials** are write-only blocks, used once and dropped
+    (https://github.com/pulzar-net/wg-gateway-link/blob/main/docs/sign-in.md). Each use is an audit event.
+
+    **WebSockets** are listed as GET operations answering 101. The binary
+    frames of `session` and `tcp` are ssh_frames: a first byte of 0 (control,
+    JSON), 1 (data) or 2 (stderr), then the payload.
+
+    Within version 1, changes are additions only: new optional keys, new
+    paths. Both sides ignore keys they do not know.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: 'http://{host}:5200'
+    variables:
+      host:
+        default: gateway-link
+security:
+  - oidc: []
+tags:
+  - name: Service
+  - name: Tunnel
+  - name: Commands
+  - name: Web UI
+  - name: Terminals
+
+paths:
+  /health:
+    get:
+      tags: [Service]
+      operationId: health
+      summary: Liveness, and what this instance is configured for
+      security: []
+      responses:
+        '200':
+          description: Up. Plugins may add fields.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/LinkHealth}
+
+  /ssh/keys:
+    post:
+      tags: [Commands]
+      operationId: createSessionKey
+      summary: A keypair for one SSH session
+      description: >
+        Only the public half leaves the pod. The caller has it certified for
+        one gateway and sends `sshKeyId` and `sshCertificate` with the call
+        that uses it. Keys expire after GATEWAY_EPHEMERAL_TTL seconds.
+      responses:
+        '200':
+          description: The key.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/SessionKey}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/NotConfigured'}
+
+  /hostkey:
+    post:
+      tags: [Commands]
+      operationId: readHostKey
+      summary: The Ed25519 host key an address presents
+      description: Nothing is logged in to or trusted; the caller compares it with what the gateway reported.
+      requestBody: {$ref: '#/components/requestBodies/Target'}
+      responses:
+        '200':
+          description: The key.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/HostKey}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/Unreachable'}
+        '502': {$ref: '#/components/responses/NoAnswer'}
+
+  /wireguard/peers:
+    put:
+      tags: [Tunnel]
+      operationId: replacePeers
+      summary: Replace the hub's peer set
+      description: >
+        Atomic. Every address must pass the reach guard. A device peer that
+        names a gateway's key or address is left out rather than refusing the
+        set, and its `reach` keeps only gateway addresses. 404 when the
+        instance has no hub (WIREGUARD_HUB=0).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/link.yaml#/$defs/HubPeerSet}
+      responses:
+        '200':
+          description: Written; the hub applies it within WIREGUARD_SYNC_INTERVAL.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/HubPeerSetApplied}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NoHub'}
+
+  /wireguard/status:
+    get:
+      tags: [Tunnel]
+      operationId: hubStatus
+      summary: The hub's public key, applied peer set and every peer's handshake
+      responses:
+        '200':
+          description: As the hub last wrote it.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/HubStatus}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NoHub'}
+        '503': {$ref: '#/components/responses/HubDown'}
+
+  /wireguard/peers/status:
+    post:
+      tags: [Tunnel]
+      operationId: peerStatus
+      summary: The handshakes of the peers asked about, and no others
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/link.yaml#/$defs/HubPeerKeys}
+      responses:
+        '200':
+          description: Only the requested keys the hub holds.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/HubStatus}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NoHub'}
+        '503': {$ref: '#/components/responses/HubDown'}
+
+  /gateways/{gatewayId}/status:
+    parameters: [{$ref: '#/components/parameters/GatewayId'}]
+    post:
+      tags: [Commands]
+      operationId: gatewayStatus
+      summary: Run the model's status command
+      requestBody: {$ref: '#/components/requestBodies/Credentialed'}
+      responses:
+        '200':
+          description: Its output.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/CommandStatus}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NoModel'}
+        '409': {$ref: '#/components/responses/Unreachable'}
+        '502': {$ref: '#/components/responses/NoAnswer'}
+
+  /gateways/{gatewayId}/restart:
+    parameters: [{$ref: '#/components/parameters/GatewayId'}]
+    post:
+      tags: [Commands]
+      operationId: gatewayRestart
+      summary: Run the model's restart command
+      requestBody: {$ref: '#/components/requestBodies/Credentialed'}
+      responses:
+        '200':
+          description: Its output.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/RestartResult}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NoModel'}
+        '409': {$ref: '#/components/responses/Unreachable'}
+        '502': {$ref: '#/components/responses/NoAnswer'}
+
+  /gateways/{gatewayId}/exec:
+    parameters: [{$ref: '#/components/parameters/GatewayId'}]
+    post:
+      tags: [Commands]
+      operationId: gatewayExec
+      summary: One command, with input
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/link.yaml#/$defs/ExecRequest}
+      responses:
+        '200':
+          description: Its output, as bytes.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/ExecResult}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/Unreachable'}
+        '413': {$ref: '#/components/responses/Malformed'}
+        '502': {$ref: '#/components/responses/NoAnswer'}
+
+  /gateways/{gatewayId}/speedtest:
+    parameters: [{$ref: '#/components/parameters/GatewayId'}]
+    post:
+      tags: [Tunnel]
+      operationId: tunnelSpeedtest
+      summary: The tunnel's speed to one gateway
+      description: >
+        Tunnel addresses only (inside WIREGUARD_HUB_ADDRESS's subnet), on the
+        gateway's plain-HTTP tunnel console port. 409 when this instance has
+        no hub address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/link.yaml#/$defs/SpeedtestRequest}
+      responses:
+        '200':
+          description: Measured.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/SpeedResult}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/Unreachable'}
+        '502': {$ref: '#/components/responses/NoAnswer'}
+
+  /gateways/{gatewayId}/ui-sessions:
+    parameters: [{$ref: '#/components/parameters/GatewayId'}]
+    post:
+      tags: [Web UI]
+      operationId: openUiSession
+      summary: Sign in to a device's web UI and keep the session here
+      description: >
+        Signs in with the credential (basic, digest, or a form recipe), drops
+        it, and keeps the device's cookies and auth in the sealed session
+        store for idleSeconds idle and ttlSeconds in all. Proxied requests
+        that carry the session get them added; the device's Set-Cookie never
+        reaches the browser.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/link.yaml#/$defs/UiSessionOpen}
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/UiSessionOpened}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: The device refused the credential., headers: {X-Gateway-Link-Error: {$ref: '#/components/headers/Case'}}, content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}}
+        '404': {$ref: '#/components/responses/NoUi'}
+        '409': {$ref: '#/components/responses/Unreachable'}
+        '422': {$ref: '#/components/responses/BadRecipe'}
+        '502': {$ref: '#/components/responses/NoAnswer'}
+
+  /gateways/{gatewayId}/ui-sessions/{sessionId}:
+    parameters:
+      - {$ref: '#/components/parameters/GatewayId'}
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: string}
+    delete:
+      tags: [Web UI]
+      operationId: closeUiSession
+      summary: End a device session, signing out where the recipe knows how
+      responses:
+        '200':
+          description: Closed.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/UiSessionClosed}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {description: No such session for this gateway., content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}}
+
+  /gateways/{gatewayId}/ui/{path}:
+    parameters:
+      - {$ref: '#/components/parameters/GatewayId'}
+      - name: path
+        in: path
+        required: true
+        description: The device's own path; may be empty and may hold slashes.
+        schema: {type: string}
+      - {$ref: '#/components/parameters/XGatewayHost'}
+      - {$ref: '#/components/parameters/XGatewayUiPort'}
+      - {$ref: '#/components/parameters/XGatewayUiScheme'}
+      - {$ref: '#/components/parameters/XGatewayUiVerify'}
+      - {$ref: '#/components/parameters/XGatewayModel'}
+      - {$ref: '#/components/parameters/XGatewaySession'}
+      - {$ref: '#/components/parameters/XGatewayAuthorization'}
+    get: &proxy
+      tags: [Web UI]
+      summary: Reverse-proxy the device's web UI
+      description: >
+        The target comes in X-Gateway-* headers so the body stays the
+        browser's. The device's answer is passed on as it came, except that in
+        a session its Set-Cookie is taken into the jar and stripped. Our
+        failures carry the error header and, for a browser (Accept: text/html),
+        an HTML page. The same for POST, PUT, PATCH and DELETE.
+      responses:
+        default:
+          description: The device's own answer.
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: The session belongs to another gateway or target.}
+        '409': {$ref: '#/components/responses/Unreachable'}
+        '410': {description: The session has expired; open another.}
+        '502': {$ref: '#/components/responses/NoAnswer'}
+    post: *proxy
+    put: *proxy
+    patch: *proxy
+    delete: *proxy
+
+  /gateways/{gatewayId}/ui-ws/{path}:
+    parameters:
+      - {$ref: '#/components/parameters/GatewayId'}
+      - {name: path, in: path, required: true, schema: {type: string}}
+      - {$ref: '#/components/parameters/XGatewayHost'}
+      - {$ref: '#/components/parameters/XGatewayUiPort'}
+      - {$ref: '#/components/parameters/XGatewayUiScheme'}
+      - {$ref: '#/components/parameters/XGatewayUiVerify'}
+      - {$ref: '#/components/parameters/XGatewayModel'}
+      - {$ref: '#/components/parameters/XGatewaySession'}
+    get:
+      tags: [Web UI]
+      operationId: uiSocket
+      summary: 'WebSocket: relay to the device web UI''s own WebSocket'
+      responses:
+        '101': {description: Relayed, both ways, until either side closes. A refused handshake closes with 1008.}
+
+  /gateways/{gatewayId}/shell:
+    parameters: [{$ref: '#/components/parameters/GatewayId'}]
+    get:
+      tags: [Terminals]
+      operationId: shellSocket
+      summary: 'WebSocket: an interactive SSH shell, as terminal text'
+      description: &terminal |
+        The target comes in the query: `host`, `sshPort`, `model`, `user`,
+        `hostKey`, `keyId`, `certificate`, `fleetKey`. A credential never
+        does: with `credential=1`, the first text frame is NUL then
+        `{"credential": {...}, "audit": {...}}` (ssh-key or ssh-password).
+        Text frames carry the terminal both ways; a resize is a control
+        message `{"resize": {"cols": n, "rows": n}}`. A refusal is a red line
+        in the terminal.
+      parameters: &terminalQuery
+        - {name: host, in: query, required: true, schema: {type: string}}
+        - {name: sshPort, in: query, schema: {type: integer}}
+        - {name: model, in: query, schema: {type: string}}
+        - {name: user, in: query, schema: {type: string}}
+        - {name: hostKey, in: query, schema: {type: string}}
+        - {name: keyId, in: query, schema: {type: string}}
+        - {name: certificate, in: query, schema: {type: string}}
+        - {name: fleetKey, in: query, schema: {type: boolean}}
+        - {name: credential, in: query, schema: {type: string, enum: ['1']}}
+      responses:
+        '101': {description: The shell.}
+
+  /gateways/{gatewayId}/tui:
+    parameters: [{$ref: '#/components/parameters/GatewayId'}]
+    get:
+      tags: [Terminals]
+      operationId: tuiSocket
+      summary: 'WebSocket: GATEWAY_TUI_COMMAND on the gateway, as the shell socket runs a shell'
+      description: *terminal
+      parameters: *terminalQuery
+      responses:
+        '101': {description: The program; refused when GATEWAY_TUI_COMMAND is unset.}
+
+  /gateways/{gatewayId}/session:
+    parameters: [{$ref: '#/components/parameters/GatewayId'}]
+    get:
+      tags: [Terminals]
+      operationId: sessionSocket
+      summary: 'WebSocket: one SSH session channel, in ssh_frames, for an SSH front door'
+      description: >
+        The first frame is control: `{"target": Target, "open": {"kind":
+        "shell"|"exec"|"sftp", "command"?, "pty"?: {"term", "cols", "rows"}},
+        "credential"?: Credential, "audit"?: Audit}`. Then data and stderr
+        frames both ways; control frames carry `{"ready": true}`,
+        `{"exit": n}`, `{"resize": {"cols", "rows"}}`, `{"eof": true}`, or
+        `{"error": "...", "hostKeyMismatch"?: {...}}`.
+      responses:
+        '101': {description: The channel.}
+
+  /gateways/{gatewayId}/tcp:
+    parameters: [{$ref: '#/components/parameters/GatewayId'}]
+    get:
+      tags: [Terminals]
+      operationId: tcpSocket
+      summary: 'WebSocket: a raw TCP tunnel to a gateway forward port (ssh -J)'
+      description: >
+        The first frame is control: a Forward (`{"target": {"mgmtHost"}, "port"}`,
+        the port one of LAN_FORWARD_PORTS). Then `{"ready": true}`, data frames
+        both ways untouched, and `{"close": true}` when the device closes.
+      responses:
+        '101': {description: The tunnel.}
+
+  /gateways/{gatewayId}/lan-shell:
+    parameters: [{$ref: '#/components/parameters/GatewayId'}]
+    get:
+      tags: [Terminals]
+      operationId: lanShellSocket
+      summary: 'WebSocket: SSH to a client on the gateway''s LAN, through its forward'
+      description: >
+        The first text frame is NUL then a Forward plus `user`, `hostKey`,
+        and optionally `privateKey` or `credential` (ssh-key or ssh-password)
+        and `audit`. Then the terminal, as on the shell socket.
+      responses:
+        '101': {description: The shell.}
+
+  /gateways/{gatewayId}/lan-telnet:
+    parameters: [{$ref: '#/components/parameters/GatewayId'}]
+    get:
+      tags: [Terminals]
+      operationId: lanTelnetSocket
+      summary: 'WebSocket: telnet to a client on the gateway''s LAN, through its forward'
+      description: >
+        The first text frame is NUL then a Forward, optionally with a telnet
+        `credential` (and `audit`): its username and password are typed on
+        the device's prompts, once each.
+      responses:
+        '101': {description: The session.}
+
+components:
+  securitySchemes:
+    oidc:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: An OIDC client-credentials access token for OIDC_AUDIENCE.
+
+  parameters:
+    GatewayId:
+      name: gatewayId
+      in: path
+      required: true
+      schema: {$ref: schemas/link.yaml#/$defs/LinkGatewayId}
+    XGatewayHost:
+      {name: X-Gateway-Host, in: header, required: true, schema: {type: string}, description: The target's mgmtHost.}
+    XGatewayUiPort:
+      {name: X-Gateway-Ui-Port, in: header, schema: {type: integer}}
+    XGatewayUiScheme:
+      {name: X-Gateway-Ui-Scheme, in: header, schema: {type: string, enum: [http, https]}}
+    XGatewayUiVerify:
+      {name: X-Gateway-Ui-Verify, in: header, schema: {type: string}, description: The console-certificate name to pin.}
+    XGatewayModel:
+      {name: X-Gateway-Model, in: header, schema: {type: string}}
+    XGatewaySession:
+      name: X-Gateway-Session
+      in: header
+      schema: {type: string}
+      description: >
+        A session from POST ui-sessions, or the `gwl_session` cookie. Must be
+        this gateway's and this target's (403), and alive (410).
+    XGatewayAuthorization:
+      name: X-Gateway-Authorization
+      in: header
+      schema: {type: string}
+      description: The device's own Authorization, passed on as Authorization (which here is the caller's token).
+
+  headers:
+    Case:
+      description: Marks gateway-link's own answer; the value names the case (unavailable, offline, dropped, login_refused...).
+      schema: {type: string}
+
+  requestBodies:
+    Target:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: schemas/link.yaml#/$defs/LinkTarget}
+    Credentialed:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: schemas/link.yaml#/$defs/Credentialed}
+
+  responses:
+    Malformed:
+      description: The request is not what this route takes.
+      content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}
+    Unauthorized:
+      description: No token, or not one this service accepts.
+      content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}
+    NotConfigured:
+      description: OIDC_ISSUER or OIDC_AUDIENCE is not set; nothing is accepted.
+      content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}
+    Unreachable:
+      description: The address is refused by the reach guard (or, for the speed test, this instance has no hub).
+      content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}
+    NoAnswer:
+      description: The device did not answer.
+      content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}
+    NoHub:
+      description: This instance has no WireGuard hub (WIREGUARD_HUB=0).
+      content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}
+    HubDown:
+      description: The hub sidecar has not reported yet.
+      content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}
+    NoModel:
+      description: The model is not in the catalog.
+      content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}
+    NoUi:
+      description: The gateway has no web UI port.
+      content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}
+    BadRecipe:
+      description: The credential or its recipe cannot be used.
+      content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}
+
