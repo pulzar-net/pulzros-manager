@@ -16,6 +16,7 @@ SCHEMAS = sorted((SPEC / 'schemas').glob('*.yaml'))
 EXAMPLES = {
     'register.json': 'claims.yaml#/$defs/Register',
     'bundle.json': 'claims.yaml#/$defs/Bundle',
+    'bundle-manager.json': 'claims.yaml#/$defs/Bundle',
     'report.json': 'facts.yaml#/$defs/Report',
     'report-answer.json': 'facts.yaml#/$defs/Answer',
     'request.json': 'channel.yaml#/$defs/Request',
@@ -26,6 +27,7 @@ EXAMPLES = {
     'link-peer-set.json': 'link.yaml#/$defs/HubPeerSet',
     'link-ui-session.json': 'link.yaml#/$defs/UiSessionOpen',
     'credential-use.json': 'link.yaml#/$defs/CredentialUse',
+    'credential-grant.json': 'link.yaml#/$defs/CredentialGrant',
     'gate-login.json': 'gate.yaml#/$defs/Login',
     'gate-connection.json': 'gate.yaml#/$defs/Connection',
     'gate-channel-open.json': 'gate.yaml#/$defs/ChannelOpen',
@@ -108,8 +110,11 @@ def test_manager_spec_is_openapi():
 
 
 def test_a_credential_is_write_only():
-    """The secret is never in an answer or an audit event."""
+    """A request carries a grant, never the secret; the secret is only in
+    OpenBao, and never in an answer or an audit event."""
     link = load(SPEC / 'schemas' / 'link.yaml')['$defs']
-    assert link['Credential']['properties']['secret']['writeOnly'] is True
+    assert 'secret' not in link['Credential']['properties']
+    assert link['Credential']['properties']['grant']['writeOnly'] is True
+    assert link['StoredCredential']['properties']['secret']['writeOnly'] is True
     for name in ('CredentialUse', 'UiSessionEvent'):
         assert not {'secret', 'password', 'cookie', 'sessionId'} & set(link[name]['properties'])

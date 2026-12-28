@@ -24,8 +24,13 @@ info:
     ERROR_HEADER header (default `X-Gateway-Link-Error`). Through the UI
     proxy, a device's own answers never carry it.
 
-    **Credentials** are write-only blocks, used once and dropped
-    (https://github.com/pulzar-net/wg-gateway-link/blob/main/docs/sign-in.md). Each use is an audit event.
+    **Credentials** never pass through the caller in the clear. A
+    credential block names its kind and recipe and carries a grant: a JWT
+    the product signs (CredentialGrant: person, tenant, credential, device,
+    session, use, two minutes at most), which gateway-link redeems at
+    OpenBao's JWT auth method to read that one stored secret, uses once and
+    drops (https://github.com/pulzar-net/wg-gateway-link/blob/main/docs/sign-in.md).
+    Each use is an audit event naming the grant's person.
 
     **WebSockets** are listed as GET operations answering 101. The binary
     frames of `session` and `tcp` are ssh_frames: a first byte of 0 (control,

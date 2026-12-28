@@ -11,9 +11,121 @@ description: >
 $defs:
   Credential:
     description: >
-      Write-only. Used once for the request that carries it, then dropped;
-      never logged, stored (but see basic and digest in wg-gateway-link docs/sign-in.md) or
-      returned. Each use is an audit event.
+      How to sign in to one device, for the request that carries it. The
+      secret is not in it: `grant` lets gateway-link read the stored
+      credential from OpenBao for this one use, then drop it. Never logged,
+      stored or returned. Each use is an audit event naming the grant's
+      person.
+    type: object
+    required: [kind, grant]
+    properties:
+      kind:
+        description: Must be the stored credential's kind, or the use is refused.
+        type: string
+        enum: [basic, digest, form, ssh-password, ssh-key, telnet]
+      username:
+        description: Unset, the stored credential's. No ':' for basic and digest.
+        type: string
+        maxLength: 256
+      grant:
+        description: >
+          A CredentialGrant, as a signed JWT (compact form). Single use, and
+          good for two minutes at most.
+        type: string
+        pattern: '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+        maxLength: 8192
+        writeOnly: true
+      recipe:
+        description: A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+        type: string
+        pattern: '^[a-z0-9][a-z0-9._-]{0,63}(/[a-z0-9][a-z0-9._-]{0,63})?(@[0-9A-Za-z.+-]{1,32})?$'
+      recipeDocument:
+        description: A declarative recipe inline (wg-gateway-link docs/recipes.md).
+        $ref: '#/$defs/LoginRecipe'
+      form:
+        description: The plain form login, when no recipe is named.
+        type: object
+        properties:
+          path: {type: string, pattern: '^/', default: /login}
+          usernameField: {type: string, default: username}
+          passwordField: {type: string, default: password}
+    additionalProperties: false
+
+  CredentialGrant:
+    description: >
+      The claims of a grant: a product's word that this person may use this
+      stored credential on this device, now, for this. The product (a console,
+      a dealer portal) signs it once it has decided, with a key its issuer
+      publishes (JWKS); gateway-link sends it to OpenBao's JWT auth method,
+      whose role checks the issuer's signature, the audience, the expiry and
+      `use`, and whose policy, templated on `tenant` and `credential`, reads
+      that one secret (KV v2) and nothing else. gateway-link also refuses a
+      grant whose `device` is not the call's gateway (or the forward's LAN
+      device), whose `jti` it has redeemed before, or whose life is over two
+      minutes. Header: alg EdDSA, ES256 or RS256, with a kid.
+    type: object
+    required: [iss, aud, sub, iat, exp, jti, tenant, credential, device, sid, use]
+    properties:
+      iss:
+        description: The product that decided, as its OIDC issuer (bound by the OpenBao role).
+        type: string
+        format: uri
+      aud:
+        description: gateway-link's audience, the same one its own access tokens name.
+        anyOf:
+          - type: string
+          - type: array
+            items: {type: string}
+            minItems: 1
+      sub:
+        description: The person, by the issuer's stable id. Named in every audit event of the use.
+        type: string
+        minLength: 1
+        maxLength: 256
+      iat: {type: integer, description: Unix seconds.}
+      nbf: {type: integer, description: Unix seconds.}
+      exp:
+        description: Unix seconds; at most 120 after iat.
+        type: integer
+      jti:
+        description: The grant's id; redeemed once.
+        type: string
+        minLength: 16
+        maxLength: 128
+      tenant:
+        description: The organization the credential belongs to (a dealer, a site's owner).
+        type: string
+        pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+      credential:
+        description: The stored credential's id within the tenant.
+        type: string
+        pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+      device:
+        description: >
+          What it opens, as the product names it: the call's gatewayId, or
+          `<gatewayId>/<label>` for a device on the gateway's LAN reached
+          through a forward with that label.
+        type: string
+        minLength: 1
+        maxLength: 256
+      sid:
+        description: The person's session at the product. When it ends, so do the device sessions opened with its grants.
+        type: string
+        minLength: 1
+        maxLength: 256
+      use:
+        description: >
+          web, a device web UI session (basic, digest, form); shell, a
+          terminal, command or session socket (ssh-password, ssh-key,
+          telnet); rotate, setting a new secret on the device and storing it.
+        type: string
+        enum: [web, shell, rotate]
+
+  StoredCredential:
+    description: >
+      What a product writes to OpenBao (KV v2) for gateway-link to read with a
+      grant. The path comes from gateway-link's configuration, templated on
+      the grant's tenant and credential.
     type: object
     required: [kind, secret]
     properties:
@@ -34,20 +146,8 @@ $defs:
         maxLength: 16384
         writeOnly: true
       recipe:
-        description: A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+        description: The login recipe to use when the request names none.
         type: string
-        pattern: '^[a-z0-9][a-z0-9._-]{0,63}(/[a-z0-9][a-z0-9._-]{0,63})?(@[0-9A-Za-z.+-]{1,32})?$'
-      recipeDocument:
-        description: A declarative recipe inline (wg-gateway-link docs/recipes.md).
-        $ref: '#/$defs/LoginRecipe'
-      form:
-        description: The plain form login, when no recipe is named.
-        type: object
-        properties:
-          path: {type: string, pattern: '^/', default: /login}
-          usernameField: {type: string, default: username}
-          passwordField: {type: string, default: password}
-    additionalProperties: false
 
   AuditContext:
     description: >
@@ -391,9 +491,22 @@ $defs:
       a session id; a session is named by a short digest of its id, enough to
       tie its events together.
     type: object
-    required: [event, at, kind, purpose, result, gatewayId]
+    required: [event, at, kind, purpose, result, gatewayId, person, tenant, credential, grant]
     properties:
       event: {const: credential.use}
+      person:
+        description: The grant's sub.
+        type: string
+      issuer:
+        description: The grant's iss.
+        type: string
+      tenant: {type: string, description: The grant's tenant.}
+      credential: {type: string, description: The grant's credential.}
+      device: {type: string, description: The grant's device.}
+      use:
+        type: string
+        enum: [web, shell, rotate]
+      grant: {type: string, description: The grant's jti. A refused or replayed grant is audited too.}
       at:
         description: When, UTC, to the second.
         type: string
@@ -434,6 +547,8 @@ $defs:
     required: [event, at, gatewayId, session]
     properties:
       event: {type: string, enum: [session.open, session.close]}
+      person: {type: string, description: The grant's sub.}
+      tenant: {type: string}
       at:
         type: string
         pattern: '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$'
@@ -442,9 +557,9 @@ $defs:
       target: {type: string}
       session: {type: string, pattern: '^[0-9a-f]{12}$'}
       reason:
-        description: On session.close.
+        description: On session.close; ended, the product session (the grant's sid) ended.
         type: string
-        enum: [closed, idle]
+        enum: [closed, idle, ended]
       signedOut:
         description: On session.close, whether the device's own logout ran and was answered.
         type: boolean

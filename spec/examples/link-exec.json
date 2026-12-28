@@ -1,7 +1,13 @@
 {
   "mgmtHost": "100.96.0.2",
   "sshHostKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFh3cGxlLWhvc3Qta2V5LW5vdC1yZWFsLXRoaXM",
-  "credential": {"kind": "ssh-password", "username": "admin", "secret": "example-password"},
+  "credential": {
+    "kind": "ssh-password",
+    "grant": "eyJhbGciOiJFZERTQSIsImtpZCI6ImNvbnNvbGUtMSIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2NvbnNvbGUuZXhhbXBsZS5jb20iLCJhdWQiOiJnYXRld2F5LWxpbmsiLCJzdWIiOiJwZXJzb24tNWYyYyIsImlhdCI6MTc5ODQ3MDAwMCwiZXhwIjoxNzk4NDcwMDkwLCJqdGkiOiJnLTdkMWU0YjJhOWMzZjRlMDEiLCJ0ZW5hbnQiOiJkZWFsZXItNDIiLCJjcmVkZW50aWFsIjoicm91dGVyLWFkbWluIiwiZGV2aWNlIjoiOTQ4M2M0ZmZmZTE4YTJiMCIsInNpZCI6InMtODFhYSIsInVzZSI6InNoZWxsIn0.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-Pw"
+  },
   "command": "uptime",
-  "timeout": 10
+  "timeout": 10,
+  "audit": {
+    "ticket": "T-1042"
+  }
 }
