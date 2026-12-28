@@ -31,6 +31,7 @@ EXAMPLES = {
     'gate-login.json': 'gate.yaml#/$defs/Login',
     'gate-connection.json': 'gate.yaml#/$defs/Connection',
     'gate-channel-open.json': 'gate.yaml#/$defs/ChannelOpen',
+    'gate-gateways.json': 'gate.yaml#/$defs/GatewayList',
 }
 
 
