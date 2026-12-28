@@ -29,7 +29,7 @@ classifiers = [
     "Topic :: System :: Networking",
 ]
 # The claims, facts, documents, manager, tokens, sshca, console_ca, ssh_keys,
-# wireguard, lan and seal modules need nothing: they call the Rust core. Each
+# wireguard and lan modules need nothing: they call the Rust core. Each
 # other module names its extra.
 dependencies = []
 

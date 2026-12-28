@@ -10,7 +10,7 @@ use std::net::IpAddr;
 
 use ipnet::IpNet;
 use pulzros_manager::{
-    claims, console_api, console_ca, lan, mgmt, seal, ssh_keys, sshca, tokens, wireguard,
+    claims, console_api, console_ca, lan, mgmt, ssh_keys, sshca, tokens, wireguard,
 };
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyValueError};
@@ -714,70 +714,24 @@ fn console_redacted(body_json: &str) -> PyResult<String> {
     Ok(dump(&console_api::redacted(&parse(body_json)?)))
 }
 
-// ── sealing ─────────────────────────────────────────────────────────────────
-
-/// One Fernet key.
-#[pyclass(frozen, module = "pulzros_manager._core")]
-struct Sealer(seal::Sealer);
-
-fn seal_err(e: seal::SealError) -> PyErr {
-    refused(e.0, 503)
-}
-
-#[pymethods]
-impl Sealer {
-    #[new]
-    fn new(key: &str) -> PyResult<Self> {
-        seal::Sealer::new(key).map(Self).map_err(seal_err)
-    }
-
-    #[staticmethod]
-    fn generate_key() -> String {
-        seal::Sealer::generate_key()
-    }
-
-    fn seal(&self, plaintext: &str) -> String {
-        self.0.seal(plaintext)
-    }
-
-    #[pyo3(signature = (sealed))]
-    fn open(&self, sealed: Option<&str>) -> PyResult<Option<String>> {
-        self.0.open(sealed).map_err(seal_err)
-    }
-
-    fn seal_for(&self, record: &str, secret: &str) -> String {
-        self.0.seal_for(record, secret)
-    }
-
-    fn open_for(&self, sealed: Option<&str>, record: &str) -> PyResult<Option<String>> {
-        self.0.open_for(sealed, record).map_err(seal_err)
-    }
-}
-
-#[pyfunction]
-fn seal_fingerprint(plaintext: &str) -> String {
-    seal::fingerprint(plaintext)
-}
-
 /// The Rust core of pulzros-manager.
 #[pymodule]
 mod _core {
     #[pymodule_export]
     use super::{
-        InvalidSignature, Refused, Sealer, SigningKey, SshCa, VerifyingKey, X509Ca,
-        claims_claim_id, claims_collect_expired, claims_commitment, claims_eui, claims_from_scan,
+        InvalidSignature, Refused, SigningKey, SshCa, VerifyingKey, X509Ca, claims_claim_id,
+        claims_collect_expired, claims_commitment, claims_eui, claims_from_scan,
         claims_hello_message, claims_new_claim, claims_offline_qr, claims_parse_qr, claims_prove,
         claims_qr, claims_scan_commitment, claims_sign_hello, claims_state, claims_verify_hello,
         console_api_path, console_ca_console_name, console_redacted, console_reply_json,
         console_request_body, console_request_headers, console_session_headers,
         console_sign_in_body, console_sign_in_outcome, lan_announces, lan_iso_time, lan_lan,
         mgmt_answer_for, mgmt_gateway, mgmt_is_op, mgmt_outcome, mgmt_parse_push, mgmt_parse_state,
-        mgmt_request, oui_files_needed, oui_hex, oui_join, seal_fingerprint, ssh_keys_blob_of,
-        ssh_keys_fingerprint, ssh_keys_parse, ssh_keys_verify_userauth, sshca_ed25519_public,
-        sshca_source_address, tokens_verify, wireguard_check_reachable, wireguard_hub_address,
-        wireguard_next_free, wireguard_online, wireguard_parse_dump, wireguard_peer_config,
-        wireguard_peer_set, wireguard_status_for, wireguard_tunnel, wireguard_valid_public_key,
-        wireguard_version,
+        mgmt_request, oui_files_needed, oui_hex, oui_join, ssh_keys_blob_of, ssh_keys_fingerprint,
+        ssh_keys_parse, ssh_keys_verify_userauth, sshca_ed25519_public, sshca_source_address,
+        tokens_verify, wireguard_check_reachable, wireguard_hub_address, wireguard_next_free,
+        wireguard_online, wireguard_parse_dump, wireguard_peer_config, wireguard_peer_set,
+        wireguard_status_for, wireguard_tunnel, wireguard_valid_public_key, wireguard_version,
     };
 
     use pyo3::prelude::*;

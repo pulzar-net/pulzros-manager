@@ -11,7 +11,6 @@ and the pieces of a manager that must not differ between managers.
     console_ca  X.509 certificates for consoles and devices
     ssh_keys    which SSH keys are accepted, and proof of holding one
     wireguard   enrolment, peer sets and hub status
-    seal        secrets kept for gateways, sealed at rest
     mqtt        asking a gateway over MQTT, and hearing its pushes
     console     calling a gateway's console API as a person
     routes      the gateway routes as a Flask blueprint

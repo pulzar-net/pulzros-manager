@@ -8,8 +8,8 @@ two cannot drift apart.
 The answers were made by pulzros-manager 0.2.4, the last release written in
 Python, so the crate is held to what managers already did: the same tokens
 byte for byte, the same refusals in the same words, the same documents read
-from the same reports. Fernet tokens are as `cryptography.fernet` makes
-them; peer-set versions as every hub computes them.
+from the same reports. Peer-set versions are as every hub computes
+them.
 
 The Ed25519 key in `tokens.json` is a test key, its seed the bytes 1 to 32.
 

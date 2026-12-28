@@ -22,7 +22,6 @@ console = ["dep:reqwest"]
 [dependencies]
 base64 = "0.22"
 ed25519-dalek = { version = "3", default-features = false, features = ["pem", "pkcs8", "fast", "zeroize"] }
-fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
 getrandom = "0.3"
 hex = "0.4"
 hmac = "0.12"

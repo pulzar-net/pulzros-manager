@@ -14,7 +14,6 @@
 //! - [`lan`]: a gateway's LAN document, its announces, and MAC vendors
 //! - [`mgmt`]: the management channel's topics, requests, answers and pushes
 //! - [`console_api`]: console sessions, their headers, and audit redaction
-//! - [`seal`]: secrets kept to be used again, sealed at rest
 //! - [`values`]: the checks every document's values pass
 //! - [`types`]: the protocol's documents, generated from `spec/`
 //!
@@ -27,7 +26,6 @@ pub mod console_ca;
 pub mod lan;
 pub mod mgmt;
 pub mod pyjson;
-pub mod seal;
 pub mod ssh_keys;
 pub mod sshca;
 pub mod tokens;

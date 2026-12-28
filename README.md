@@ -57,7 +57,7 @@ Docs: <https://oss.pulzr.net/pulzros-manager/>
     `console_ca` X.509 certificates for consoles and devices;
   - `ssh_keys` says which SSH keys are accepted and checks a login's proof;
   - `wireguard` allocates tunnel addresses and reads a hub's peer and status
-    files; `seal` keeps secrets sealed at rest; `lan` reads device announces
+    files; `lan` reads device announces
     and names MAC vendors;
   - `mqtt` asks gateways questions and hears their pushes;
   - `console` calls a gateway's console API as a person;

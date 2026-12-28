@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from pulzros_manager import claims, console, documents, mqtt, seal, tokens, wireguard
+from pulzros_manager import claims, console, documents, mqtt, tokens, wireguard
 
 VECTORS = Path(__file__).resolve().parent.parent / 'conformance'
 
@@ -160,22 +160,3 @@ _, WIREGUARD_CASES = load('wireguard')
 @pytest.mark.parametrize('case', WIREGUARD_CASES)
 def test_wireguard(case):
     assert wireguard.version(case['args']['peers']) == case['expect']
-
-
-SEAL, SEAL_CASES = load('seal')
-
-
-@pytest.mark.parametrize('case', SEAL_CASES)
-def test_seal(case):
-    sealer = seal.Sealer(SEAL['key'])
-    a = case['args']
-    run = {
-        'open': lambda: sealer.open(a['sealed']),
-        'open_for': lambda: sealer.open_for(a['sealed'], a['record']),
-        'fingerprint': lambda: seal.fingerprint(a['plaintext']),
-    }[case['fn']]
-    if 'error' in case:
-        with pytest.raises(seal.SecretsUnavailable):
-            run()
-    else:
-        assert run() == case['expect']

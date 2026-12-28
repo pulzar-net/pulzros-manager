@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use pulzros_manager::{claims, console_api, lan, mgmt, seal, tokens, wireguard};
+use pulzros_manager::{claims, console_api, lan, mgmt, tokens, wireguard};
 use serde_json::{Map, Value, json};
 
 fn load(name: &str) -> Value {
@@ -254,26 +254,5 @@ fn wireguard() {
             outcome(case).unwrap(),
             "case {i}"
         );
-    }
-}
-
-#[test]
-fn sealing() {
-    let doc = load("seal");
-    let sealer = seal::Sealer::new(s(&doc["key"])).unwrap();
-    for (i, f, a, case) in cases(&doc) {
-        let got = match f {
-            "open" => sealer.open(opt(&a["sealed"])).map(|v| json!(v)),
-            "open_for" => sealer
-                .open_for(opt(&a["sealed"]), s(&a["record"]))
-                .map(|v| json!(v)),
-            "fingerprint" => Ok(json!(seal::fingerprint(s(&a["plaintext"])))),
-            other => panic!("unknown fn {other}"),
-        };
-        match (outcome(case), got) {
-            (Ok(want), Ok(got)) => assert_eq!(&got, want, "case {i} ({f})"),
-            (Err(_), Err(_)) => {}
-            (want, got) => panic!("case {i} ({f}): wanted {want:?}, got {got:?}"),
-        }
     }
 }

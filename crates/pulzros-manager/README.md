@@ -10,7 +10,6 @@ every decision a manager must make the same way as every other manager.
 - `ssh_keys`: which SSH public keys are accepted, and RFC 4252 login proofs
 - `wireguard`: tunnel addresses, enrolment, a hub's peer and status files
 - `lan`, `mgmt`, `console_api`: the documents a gateway pushes and serves
-- `seal`: secrets kept to be used again, sealed at rest
 - `types`: the protocol's documents, generated from its JSON Schemas
 
 The `mqtt` (rumqttc) and `console` (reqwest) features add thin network
