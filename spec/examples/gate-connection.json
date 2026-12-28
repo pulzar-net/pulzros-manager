@@ -1,0 +1,8 @@
+{
+  "connection": "c0ffee00-1d2e-4f00-9a00-000000000001",
+  "state": "pending",
+  "user": "tech@example.com",
+  "gateway": {"id": "9483c4fffe18a2b0", "name": "North barn"},
+  "interval": 2,
+  "approval": {"url": "https://console.example.com/ssh-approve#k3Yb", "expiresIn": 300}
+}

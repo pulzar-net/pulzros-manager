@@ -172,7 +172,7 @@ paths:
               properties:
                 name: {$ref: schemas/facts.yaml#/$defs/AddonName}
                 action: {enum: [install, remove]}
-                purge: {type: boolean, description: On remove, its settings and data too.}
+                purge: {type: boolean, description: 'On remove, its settings and data too.'}
       responses:
         '202':
           description: Started.
@@ -1140,7 +1140,7 @@ paths:
                   type: object
                   required: [pin]
                   properties:
-                    pin: {type: boolean, description: Pin the SIM in the modem now, or unpin.}
+                    pin: {type: boolean, description: 'Pin the SIM in the modem now, or unpin.'}
       responses:
         '200': {$ref: '#/components/responses/Done'}
 

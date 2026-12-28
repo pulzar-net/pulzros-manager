@@ -72,6 +72,9 @@ export interface AnswerNetworkProvider {
   name?: string;
 }
 
+/** Copied into the audit events of this use: who asked, and why. Keys are identifiers; values are short strings, numbers or booleans. */
+export type AuditContext = Record<string, unknown>;
+
 /** The battery that holds the gateway up, as its board reads it. */
 export interface Battery {
   state?: BatteryState;
@@ -95,9 +98,33 @@ export interface Bundle {
   eui: Eui;
   /** The owner's name as the manager shows it. Informational. */
   org?: string | null;
-  /** The manager's Ed25519 public key, PEM. The gateway trusts it for console sign-in tokens and recovery answers from then on, and refuses a bundle without one. */
+  /** The manager's Ed25519 public key, PEM. The gateway trusts it for console sign-in tokens and recovery answers from then on, and refuses a bundle without one. A gateway that was named a manager before its claim has dropped its image's recovery key, so for it this is the only one. */
   recoveryPublicKey: string;
   mqtt: MqttLogin;
+  manager?: ManagerSettings;
+}
+
+/** The gate's first control frame on a channel socket. Check again that this connection may open `gateway`: the gate only passes on what the person chose. */
+export interface ChannelOpen {
+  open: ChannelOpenOpen;
+  /** The gateway id chosen, from the login or the list. */
+  gateway: string;
+}
+
+export interface ChannelOpenOpen {
+  kind: ChannelOpenOpenKind;
+  /** For exec only; no NUL; at most 8192 bytes. */
+  command?: string;
+  /** Never with sftp. */
+  pty?: ChannelOpenOpenPty | null;
+}
+
+export type ChannelOpenOpenKind = 'shell' | 'exec' | 'sftp';
+
+export interface ChannelOpenOpenPty {
+  term: string;
+  cols: number;
+  rows: number;
 }
 
 /** A claim's public id: twelve Crockford base32 characters without I, L, O or U, grouped 4-4-4. */
@@ -108,21 +135,222 @@ export type ClaimSecret = string;
 
 export type ClaimState = 'pending' | 'adopted' | 'collected';
 
+export interface Close {
+  /** e.g. client-closed. For the records only. */
+  reason?: string;
+}
+
 /** The bundle was collected more than ten minutes ago, by a poll whose answer may never have arrived. Its broker password must be reissued. */
 export interface Collected {
   state: string;
   error: string;
 }
 
+export interface CommandStatus {
+  gatewayId: string;
+  model: string;
+  exitStatus: number | null;
+  output: string;
+}
+
 /** sha256 of the claim secret's text, 64 lowercase hex digits. */
 export type Commitment = string;
+
+/** The answer to a login. */
+export interface Connection {
+  /** The decision service's id for it, used in every path after. */
+  connection: string;
+  /** approved, or pending while a person approves it in a browser. Anything else is refused. */
+  state: ConnectionState;
+  /** Who it is, for the gate's log. */
+  user?: string;
+  /** {} when the user name named none: a terminal login then shows the gateway list. */
+  gateway?: GateGateway;
+  /** Seconds between status polls while it waits. */
+  interval?: number;
+  /** For pending only. Single-use, bound to this connection, behind a sign-in. */
+  approval?: ConnectionApproval;
+  /** Printed when the name matched nothing; with reason ambiguous, shown above the gateway list. */
+  notice?: ConnectionNotice;
+}
+
+/** For pending only. Single-use, bound to this connection, behind a sign-in. */
+export interface ConnectionApproval {
+  url: string;
+  expiresIn?: number;
+}
+
+/** Printed when the name matched nothing; with reason ambiguous, shown above the gateway list. */
+export interface ConnectionNotice {
+  message?: string;
+  reason?: string;
+}
+
+export type ConnectionState = 'pending' | 'approved' | 'refused' | 'expired' | 'closed';
+
+/** Asked every interval while a login waits, and every RECHECK_SECONDS for as long as it lasts. refused, expired and closed end the connection: a removed key, a revoked approval or a person no longer allowed in is cut off within RECHECK_SECONDS. */
+export interface ConnectionStatus {
+  state: ConnectionState;
+  reason?: string | null;
+}
 
 export interface ConsoleSignin {
   claimId: ClaimId;
   secret: ClaimSecret;
-  /** On a poll */
+  /** On a poll, the code the start answered with. */
   code?: string;
 }
+
+/** How to sign in to one device, for the request that carries it. The secret is not in it: `grant` lets gateway-link read the stored credential from OpenBao for this one use, then drop it. Never logged, stored or returned. Each use is an audit event naming the grant's person. (gateway-link also takes an inline `secret` instead of the grant where CREDENTIAL_INLINE_SECRETS=1, for a deployment without OpenBao. It is off by default, and a manager never sends one.) */
+export interface Credential {
+  /** Must be the stored credential's kind, or the use is refused. */
+  kind: CredentialKind;
+  /** Unset, the stored credential's. No ':' for basic and digest. */
+  username?: string;
+  /** A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at most. */
+  grant: string;
+  /** A login recipe installed in RECIPE_DIR, e.g. acme/router@1. */
+  recipe?: string;
+  /** A declarative recipe inline (wg-gateway-link docs/recipes.md). */
+  recipeDocument?: LoginRecipe;
+  /** The plain form login, when no recipe is named. */
+  form?: CredentialForm;
+}
+
+/** The plain form login, when no recipe is named. */
+export interface CredentialForm {
+  path?: string;
+  usernameField?: string;
+  passwordField?: string;
+}
+
+/** The claims of a grant: a product's word that this person may use this stored credential on this device, now, for this. The product (a console, a dealer portal) signs it once it has decided, with a key its issuer publishes (JWKS); gateway-link sends it to OpenBao's JWT auth method, whose role checks the issuer's signature, the audience, the expiry and `use`, and whose policy, templated on `tenant` and `credential`, reads that one secret (KV v2) and nothing else. The role's user_claim is `jti`, not `sub`: OpenBao evaluates a templated policy against the alias's current metadata, so an alias per person would let one grant's login re-scope another's live token. The person comes in through claim_mappings (sub as person). gateway-link also refuses a grant whose `device` is not the call's gateway (or the forward's LAN device), whose `jti` it has redeemed before, whose life is over two minutes, or whose tenant or credential does not match its pattern. Header: alg EdDSA, ES256 or RS256, with a kid. */
+export interface CredentialGrant {
+  /** The product that decided, as its OIDC issuer (bound by the OpenBao role). */
+  iss: string;
+  /** gateway-link's audience, the same one its own access tokens name. */
+  aud: unknown;
+  /** The person, by the issuer's stable id. Named in every audit event of the use. */
+  sub: string;
+  /** Unix seconds. */
+  iat: number;
+  /** Unix seconds. */
+  nbf?: number;
+  /** Unix seconds; at most 120 after iat. */
+  exp: number;
+  /** The grant's id, unique per grant: never reused, by any person. The OpenBao role keys its entity alias on it, so two grants sharing one would share one scope. Redeemed once. */
+  jti: string;
+  /** The organization the credential belongs to (a dealer, a site's owner). One KV path segment, no '/'. */
+  tenant: string;
+  /** The stored credential's id within the tenant. One KV path segment, no '/'. */
+  credential: string;
+  /** What it opens, exactly: the call's gatewayId for the gateway itself, or `<gatewayId>/<label>` for the device on its LAN that the call's label names. One is never accepted for the other. */
+  device: string;
+  /** The person's session at the product. When it ends, so do the device sessions opened with its grants. */
+  sid: string;
+  /** web, a device web UI session (basic, digest, form); shell, a terminal, command or session socket (ssh-password, ssh-key, telnet); rotate, setting a new secret on the device and storing it. */
+  use: CredentialGrantUse;
+}
+
+/** web, a device web UI session (basic, digest, form); shell, a terminal, command or session socket (ssh-password, ssh-key, telnet); rotate, setting a new secret on the device and storing it. */
+export type CredentialGrantUse = 'web' | 'shell' | 'rotate';
+
+/** Must be the stored credential's kind, or the use is refused. */
+export type CredentialKind = 'basic' | 'digest' | 'form' | 'ssh-password' | 'ssh-key' | 'telnet';
+
+/** The audit event for one use of a credential: a JSON log line, and a POST to the audit webhook where one is configured (signed with HMAC-SHA256 of the body in X-Audit-Signature). It never carries the secret, a cookie or a session id; a session is named by a short digest of its id, enough to tie its events together. */
+export interface CredentialUse {
+  event: string;
+  /** The grant's sub. OpenBao's own audit log shows it in the clear too, and hashes secret values. */
+  person: string;
+  /** The grant's iss. */
+  issuer?: string;
+  /** The grant's tenant. */
+  tenant: string;
+  /** The grant's credential. */
+  credential: string;
+  /** The grant's device. */
+  device?: string;
+  use?: CredentialUseUse;
+  /** The grant's jti. A refused or replayed grant is audited too. */
+  grant: string;
+  /** The grant's sid. */
+  sid?: string;
+  /** When, UTC, to the second. */
+  at: string;
+  kind: CredentialUseKind;
+  /** What it was used for, e.g. ui-session, exec, status, restart, shell, session, lan-shell, lan-telnet. */
+  purpose: string;
+  /** ok, the device accepted it; refused, it did not; error, it could not be tried. */
+  result: CredentialUseResult;
+  gatewayId: LinkGatewayId;
+  /** The client id of the decision service that sent it. */
+  caller?: string;
+  /** The address and port it was used on. */
+  target?: string;
+  /** The login recipe used, or inline for one sent with the credential. */
+  recipe?: string;
+  /** The first 12 hex digits of sha256 of the device session's id, never the id. */
+  session?: string;
+  /** Why, for a refusal or an error; never the device's answer, which may echo the secret. */
+  detail?: string;
+  context?: AuditContext;
+}
+
+export type CredentialUseKind = 'basic' | 'digest' | 'form' | 'ssh-password' | 'ssh-key' | 'telnet';
+
+/** ok, the device accepted it; refused, it did not; error, it could not be tried. */
+export type CredentialUseResult = 'ok' | 'refused' | 'error';
+
+export type CredentialUseUse = 'web' | 'shell' | 'rotate';
+
+export interface Credentialed {
+  mgmtHost: IpAddress;
+  mgmtSshPort?: LinkPort;
+  /** The web UI's port. Unset, the model's default. */
+  mgmtUiPort?: LinkPort;
+  mgmtUiScheme?: CredentialedMgmtUiScheme;
+  /** The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it; CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified. */
+  mgmtUiVerify?: string;
+  /** A key of the models catalog; selects the status and restart commands. */
+  model?: string;
+  sshUser?: string;
+  /** The host key the gateway reported for itself. Unset, the known_hosts file. */
+  sshHostKey?: SshPublicKeyLine;
+  /** A key from POST /ssh/keys. */
+  sshKeyId?: string;
+  /** An OpenSSH certificate for that key, signed by a CA the gateway trusts. */
+  sshCertificate?: string;
+  /** false never offers the fleet key to this gateway. */
+  fleetKey?: boolean;
+  credential?: CredentialedCredential;
+  audit?: AuditContext;
+}
+
+export interface CredentialedCredential {
+  kind: CredentialedCredentialKind;
+  /** Unset, the stored credential's. No ':' for basic and digest. */
+  username?: string;
+  /** A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at most. */
+  grant: string;
+  /** A login recipe installed in RECIPE_DIR, e.g. acme/router@1. */
+  recipe?: string;
+  /** A declarative recipe inline (wg-gateway-link docs/recipes.md). */
+  recipeDocument?: LoginRecipe;
+  /** The plain form login, when no recipe is named. */
+  form?: CredentialedCredentialForm;
+}
+
+/** The plain form login, when no recipe is named. */
+export interface CredentialedCredentialForm {
+  path?: string;
+  usernameField?: string;
+  passwordField?: string;
+}
+
+export type CredentialedCredentialKind = 'ssh-key' | 'ssh-password';
+
+export type CredentialedMgmtUiScheme = 'http' | 'https';
 
 /** A Linux network device name. */
 export type Device = string;
@@ -164,6 +392,66 @@ export interface Error {
 
 /** A gateway's EUI-64, sixteen lowercase hex digits. */
 export type Eui = string;
+
+export interface ExecRequest {
+  mgmtHost: IpAddress;
+  mgmtSshPort?: LinkPort;
+  /** The web UI's port. Unset, the model's default. */
+  mgmtUiPort?: LinkPort;
+  mgmtUiScheme?: ExecRequestMgmtUiScheme;
+  /** The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it; CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified. */
+  mgmtUiVerify?: string;
+  /** A key of the models catalog; selects the status and restart commands. */
+  model?: string;
+  sshUser?: string;
+  /** The host key the gateway reported for itself. Unset, the known_hosts file. */
+  sshHostKey?: SshPublicKeyLine;
+  /** A key from POST /ssh/keys. */
+  sshKeyId?: string;
+  /** An OpenSSH certificate for that key, signed by a CA the gateway trusts. */
+  sshCertificate?: string;
+  /** false never offers the fleet key to this gateway. */
+  fleetKey?: boolean;
+  credential?: ExecRequestCredential;
+  audit?: AuditContext;
+  command: string;
+  /** At most 8 MiB decoded. */
+  stdin?: string;
+  timeout?: number;
+}
+
+export interface ExecRequestCredential {
+  kind: ExecRequestCredentialKind;
+  /** Unset, the stored credential's. No ':' for basic and digest. */
+  username?: string;
+  /** A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at most. */
+  grant: string;
+  /** A login recipe installed in RECIPE_DIR, e.g. acme/router@1. */
+  recipe?: string;
+  /** A declarative recipe inline (wg-gateway-link docs/recipes.md). */
+  recipeDocument?: LoginRecipe;
+  /** The plain form login, when no recipe is named. */
+  form?: ExecRequestCredentialForm;
+}
+
+/** The plain form login, when no recipe is named. */
+export interface ExecRequestCredentialForm {
+  path?: string;
+  usernameField?: string;
+  passwordField?: string;
+}
+
+export type ExecRequestCredentialKind = 'ssh-key' | 'ssh-password';
+
+export type ExecRequestMgmtUiScheme = 'http' | 'https';
+
+export interface ExecResult {
+  exitStatus: number | null;
+  timedOut: boolean;
+  truncated: boolean;
+  stdout: string;
+  stderr: string;
+}
 
 export interface Facts {
   /** The board id the image was built for. */
@@ -246,6 +534,85 @@ export interface FactsWiredRoutersItem {
   mac?: Mac;
 }
 
+/** A refusal. `error` is printed on the person's terminal, so it is written for them. */
+export interface GateError {
+  error: string;
+  /** A short code. */
+  reason?: string;
+}
+
+/** A gateway, by the decision service's id. `eui` is read as `id` when `id` is absent; null is read as absent. */
+export interface GateGateway {
+  id?: string | null;
+  eui?: string | null;
+  name?: string | null;
+}
+
+/** The gateways this person may open, for a terminal login whose user name named none. */
+export interface GatewayList {
+  result: GatewayListResultItem[];
+  /** Gateways the person could open but that cannot be reached yet, said under the list. */
+  withoutCertificates?: number;
+}
+
+/** `eui` is read as `id` when `id` is absent; null is read as absent. */
+export interface GatewayListResultItem {
+  id?: string;
+  eui?: string;
+  /** Shown with control characters removed; (unnamed) when absent. */
+  name?: string | null;
+  /** Display text. */
+  org?: string | null;
+  /** Display text; null when the gateway never reported. */
+  seen?: string | null;
+  /** tui labels the row Console. */
+  opens?: GatewayListResultItemOpens;
+}
+
+/** tui labels the row Console. */
+export type GatewayListResultItemOpens = 'shell' | 'tui';
+
+export interface HostKey {
+  hostKey: SshPublicKeyLine;
+}
+
+/** A gateway (no `reach`) or a person's device (`reach`: the gateway addresses it may open connections to, and nothing else). */
+export interface HubPeer {
+  publicKey: WireguardKey;
+  address: Ipv4;
+  reach?: Ipv4[];
+}
+
+export interface HubPeerKeys {
+  keys: WireguardKey[];
+}
+
+export interface HubPeerSet {
+  version: string;
+  peers: HubPeer[];
+}
+
+export interface HubPeerSetApplied {
+  version: string;
+  /** How many were kept; a device colliding with a gateway is left out. */
+  peers: number;
+}
+
+export interface HubPeerState {
+  endpoint?: string | null;
+  /** Unix seconds; 0 when never. */
+  latestHandshake?: number;
+  rx?: number;
+  tx?: number;
+}
+
+export interface HubStatus {
+  /** The peer set the hub last applied. */
+  version?: string | null;
+  publicKey: WireguardKey;
+  peers: Record<string, HubPeerState>;
+}
+
 export type Iccid = string;
 
 export type IpAddress = string;
@@ -254,6 +621,17 @@ export type Ipv4 = string;
 
 /** An interface address with its prefix, a.b.c.d/nn. */
 export type Ipv4Cidr = string;
+
+/** Before the client signs anything, whether this key is worth asking for a signature. */
+export interface KeyCheck {
+  /** Any type a client offers (ssh-dss too); a key that may not sign in is answered no. */
+  publicKey: string;
+}
+
+/** Yes or no, and nothing more: the caller is not authenticated yet, and this is how a scanner would learn which keys are known. */
+export interface KeyKnown {
+  known: boolean;
+}
 
 /** The LAN: its address, ports and links, each client with its lease, policy and traffic per uplink, what is exposed and forwarded, and the tunnels it dials out to a customer's own servers. Public keys only. */
 export interface Lan {
@@ -314,6 +692,18 @@ export interface LanExposedItem {
 
 export type LanExposedItemProto = 'tcp' | 'udp';
 
+/** A client on the gateway's LAN, through the forward the gateway opened. */
+export interface LanForward {
+  target: LanForwardTarget;
+  /** One of LAN_FORWARD_PORTS (default 40000-40015). */
+  port: LinkPort;
+  label?: string;
+}
+
+export interface LanForwardTarget {
+  mgmtHost: IpAddress;
+}
+
 export interface LanForwardsItem {
   port?: number;
   ip?: IpAddress;
@@ -347,6 +737,55 @@ export interface LanTunnel {
 }
 
 export type LanTunnelReach = 'none' | 'lan' | 'devices';
+
+/** The caller's id for the gateway. Used in logs and audit events; never dialled. */
+export type LinkGatewayId = string;
+
+export interface LinkHealth {
+  status: string;
+  models: string[];
+  sshKeyConfigured: boolean;
+  network: string;
+  cidrs: string[];
+  hub: boolean;
+  tunnelUp?: boolean | null;
+  sessionStore: LinkHealthSessionStore;
+  plugins: string[];
+  socks?: LinkHealthSocks;
+}
+
+export type LinkHealthSessionStore = 'shared' | 'process';
+
+export interface LinkHealthSocks {
+  enabled: boolean;
+  port?: number | null;
+  grants?: number;
+}
+
+export type LinkPort = number;
+
+export interface LinkTarget {
+  mgmtHost: IpAddress;
+  mgmtSshPort?: LinkPort;
+  /** The web UI's port. Unset, the model's default. */
+  mgmtUiPort?: LinkPort;
+  mgmtUiScheme?: LinkTargetMgmtUiScheme;
+  /** The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it; CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified. */
+  mgmtUiVerify?: string;
+  /** A key of the models catalog; selects the status and restart commands. */
+  model?: string;
+  sshUser?: string;
+  /** The host key the gateway reported for itself. Unset, the known_hosts file. */
+  sshHostKey?: SshPublicKeyLine;
+  /** A key from POST /ssh/keys. */
+  sshKeyId?: string;
+  /** An OpenSSH certificate for that key, signed by a CA the gateway trusts. */
+  sshCertificate?: string;
+  /** false never offers the fleet key to this gateway. */
+  fleetKey?: boolean;
+}
+
+export type LinkTargetMgmtUiScheme = 'http' | 'https';
 
 /** What the USB, Ethernet and SIM lock is set to, and what it kept off recently. */
 export interface LockFacts {
@@ -389,8 +828,103 @@ export interface LockOnly {
   lock: LockFacts;
 }
 
+/** A login with its proof. Check it yourself (RFC 4252 section 7): the request's user is `username`, its service ssh-connection, its method publickey and its signed flag true; its algorithm one accepted (never ssh-rsa, which is SHA-1, nor DSA) and the signature's the same; its key blob `publicKey`'s; the signature verifies with that key over string(sessionId) || request, as pulzros-manager's ssh_keys.verify_userauth and ssh-gate's ssh_gate.proof.verify_userauth do. Record sessionId and refuse one seen before. */
+export interface Login {
+  publicKey: SshPublicKey;
+  /** What the person typed before the @, usually a gateway's name or id. */
+  username: string;
+  /** The connection's exchange hash. */
+  sessionId: string;
+  /** The client's SSH_MSG_USERAUTH_REQUEST, from its message type byte (50) through the public key blob. */
+  request: string;
+  /** The SSH signature that followed it. */
+  signature: string;
+  /** Believe it only from the gate's own identity. */
+  clientIp?: string;
+  clientVersion?: string | null;
+}
+
+/** A declarative login recipe. wg-gateway-link docs/recipes.md is the reference. */
+export interface LoginRecipe {
+  recipe: unknown;
+  kind?: LoginRecipeKind;
+  steps?: LoginStep[];
+  inject?: LoginRecipeInject;
+  logout?: LoginRequest;
+  probe?: string;
+  idleSeconds?: number;
+  telnet?: LoginRecipeTelnet;
+}
+
+export interface LoginRecipeInject {
+  headers?: Record<string, string>;
+}
+
+export type LoginRecipeKind = 'form' | 'basic' | 'digest' | 'telnet';
+
+export interface LoginRecipeTelnet {
+  usernamePrompt?: string;
+  passwordPrompt?: string;
+}
+
+export interface LoginRequest {
+  method?: LoginRequestMethod;
+  path: string;
+  query?: Record<string, unknown>;
+  headers?: Record<string, string>;
+  form?: Record<string, string>;
+  json?: unknown;
+  body?: string;
+}
+
+export type LoginRequestMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export interface LoginStep {
+  method?: LoginStepMethod;
+  path: string;
+  query?: Record<string, unknown>;
+  headers?: Record<string, string>;
+  form?: Record<string, string>;
+  json?: unknown;
+  body?: string;
+  extract?: Record<string, LoginStepExtractValue>;
+  expect?: LoginStepExpect;
+}
+
+export interface LoginStepExpect {
+  status?: number[];
+  cookie?: string;
+  newCookie?: boolean;
+  bodyHas?: string;
+  bodyNot?: string;
+  locationNot?: string;
+}
+
+export interface LoginStepExtractValue {
+  from: LoginStepExtractValueFrom;
+  regex?: string;
+  pointer?: string;
+  name?: string;
+}
+
+export type LoginStepExtractValueFrom = 'body' | 'json' | 'header' | 'cookie';
+
+export type LoginStepMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
 /** A MAC-48, lowercase, colon separated. */
 export type Mac = string;
+
+/** The manager a gateway answers to, when it is not the one its image names. Sent in the bundle, the offline bundle and the adopt answer; also what a manager gives out for a local admin to paste before the claim (the console's Use Another Manager, or pulzr-claim manager set), and what a first-boot seed carries. Its lists replace the image's CA, fleet keys and recovery key, never merged with them: from then on only this manager's certificates, keys and recoveryPublicKey open the gateway. A bundle without it keeps what was stored; one with it replaces it whole. One bad field refuses the whole adoption and nothing is written. A factory reset forgets it. */
+export interface ManagerSettings {
+  /** https only, a host name (no user, no IP literal in brackets, no percent escapes), an optional port and a plain path; no query or fragment; a trailing / is dropped. As PulzrOS's manager.sh checks it. The gateway's calls to its manager go here, and its device-firmware hosts default to fw.<this host>. */
+  url: string;
+  /** The SSH user CAs whose certificates the gateway accepts, as authorized_keys lines (ssh-ed25519 only, comment allowed). [] or absent: no certificate is accepted (never the image's CA). To rotate, list the old and new CA together, then adopt again or push. */
+  sshUserCAs?: string[];
+  /** root's authorized_keys: ssh-ed25519, ecdsa-sha2-nistp256, or ssh-rsa of 3072 bits or more. [] or absent: none. None may be one of the CAs. */
+  fleetKeys?: string[];
+  /** base64 DER of an X.509 CA the console certificates must chain to (as openssl verify -partial_chain). Absent: the console certificate is not pinned to a CA. */
+  consoleCa?: string;
+}
 
 export interface Modem {
   id: RadioId;
@@ -507,7 +1041,7 @@ export interface PortsPending {
 export interface Power {
   /** What it runs on: mains, lost (the input is out and only its stored charge holds it up) or battery. */
   input: PowerInput;
-  /** Seconds since the input failed */
+  /** Seconds since the input failed, while it is out. */
   lostAgo?: number | null;
   battery?: Battery | null;
   history: PowerEvent[];
@@ -722,11 +1256,104 @@ export interface ResponseResult {
   error?: string;
 }
 
+export interface RestartResult {
+  exitStatus: number | null;
+  output: string;
+}
+
+export interface SessionKey {
+  keyId: string;
+  publicKey: SshPublicKeyLine;
+}
+
 export interface SimSlot {
   slot: number;
   present?: boolean;
   iccid?: Iccid | null;
   active?: boolean;
+}
+
+/** A LAN address or range (private, /16 or narrower for IPv4, /48 for IPv6) and optionally the ports allowed on it. A bare string is an address or range with every port. */
+export type SocksAllowEntry = unknown;
+
+export interface SocksClosed {
+  closed: unknown;
+  /** Connections the end closed. */
+  connections: number;
+}
+
+export interface SocksGrant {
+  grantId: string;
+  /** The SOCKS5 username (RFC 1929); the grant id. */
+  username: string;
+  /** The SOCKS5 password. Shown once; works for this site's grant alone. */
+  password: string;
+  /** SOCKS_ADVERTISE_HOST, when set. */
+  host?: string;
+  port: LinkPort;
+  /** Unix seconds. */
+  expiresAt: number;
+  maxConnections: number;
+}
+
+export interface SocksOpen {
+  mgmtHost: IpAddress;
+  mgmtSshPort?: LinkPort;
+  /** The web UI's port. Unset, the model's default. */
+  mgmtUiPort?: LinkPort;
+  mgmtUiScheme?: SocksOpenMgmtUiScheme;
+  /** The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it; CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified. */
+  mgmtUiVerify?: string;
+  /** A key of the models catalog; selects the status and restart commands. */
+  model?: string;
+  sshUser?: string;
+  /** The host key the gateway reported for itself. Unset, the known_hosts file. */
+  sshHostKey?: SshPublicKeyLine;
+  /** A key from POST /ssh/keys. */
+  sshKeyId?: string;
+  /** An OpenSSH certificate for that key, signed by a CA the gateway trusts. */
+  sshCertificate?: string;
+  /** false never offers the fleet key to this gateway. */
+  fleetKey?: boolean;
+  credential?: SocksOpenCredential;
+  audit?: AuditContext;
+  /** What connections may reach: the site's scanned LAN, or the devices explicitly allowed. Nothing else, however the client asks. */
+  allow: SocksAllowEntry[];
+  ttlSeconds?: number;
+  maxConnections?: number;
+}
+
+export interface SocksOpenCredential {
+  kind: SocksOpenCredentialKind;
+  /** Unset, the stored credential's. No ':' for basic and digest. */
+  username?: string;
+  /** A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at most. */
+  grant: string;
+  /** A login recipe installed in RECIPE_DIR, e.g. acme/router@1. */
+  recipe?: string;
+  /** A declarative recipe inline (wg-gateway-link docs/recipes.md). */
+  recipeDocument?: LoginRecipe;
+  /** The plain form login, when no recipe is named. */
+  form?: SocksOpenCredentialForm;
+}
+
+/** The plain form login, when no recipe is named. */
+export interface SocksOpenCredentialForm {
+  path?: string;
+  usernameField?: string;
+  passwordField?: string;
+}
+
+export type SocksOpenCredentialKind = 'ssh-key' | 'ssh-password';
+
+export type SocksOpenMgmtUiScheme = 'http' | 'https';
+
+export interface SpeedResult {
+  downloadMbps: number;
+  uploadMbps: number;
+  pingMs: number;
+  bytesReceived: number;
+  bytesSent: number;
 }
 
 export interface SpeedTest {
@@ -751,6 +1378,36 @@ export interface SpeedTest {
 export type SpeedTestTest = 'direct' | 'tunnel';
 
 export type SpeedTestVia = 'wired' | 'wifi';
+
+export interface SpeedtestRequest {
+  mgmtHost: IpAddress;
+  mgmtSshPort?: LinkPort;
+  /** The web UI's port. Unset, the model's default. */
+  mgmtUiPort: LinkPort;
+  mgmtUiScheme?: SpeedtestRequestMgmtUiScheme;
+  /** The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it; CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified. */
+  mgmtUiVerify?: string;
+  /** A key of the models catalog; selects the status and restart commands. */
+  model?: string;
+  sshUser?: string;
+  /** The host key the gateway reported for itself. Unset, the known_hosts file. */
+  sshHostKey?: SshPublicKeyLine;
+  /** A key from POST /ssh/keys. */
+  sshKeyId?: string;
+  /** An OpenSSH certificate for that key, signed by a CA the gateway trusts. */
+  sshCertificate?: string;
+  /** false never offers the fleet key to this gateway. */
+  fleetKey?: boolean;
+  seconds?: number;
+}
+
+export type SpeedtestRequestMgmtUiScheme = 'http' | 'https';
+
+/** `<type> <base64>`, as in an authorized_keys line, without options or comment. */
+export type SshPublicKey = string;
+
+/** `<type> <base64>`, the key half of a known_hosts line. */
+export type SshPublicKeyLine = string;
 
 /** Retained on the state topic: the `all` operation's answer, at connect and when a radio is plugged in or pulled out. */
 export interface State {
@@ -795,6 +1452,19 @@ export interface Status {
   adopted?: string;
 }
 
+/** What a product writes to OpenBao (KV v2) for gateway-link to read with a grant. The path comes from gateway-link's configuration, templated on the grant's tenant and credential. */
+export interface StoredCredential {
+  kind: StoredCredentialKind;
+  /** No ':' for basic and digest. */
+  username?: string;
+  /** The password, or for ssh-key the private key (OpenSSH or PEM; Ed25519, ECDSA or RSA). At most 16 KiB; no NUL; no line breaks for ssh-password and telnet. */
+  secret: string;
+  /** The login recipe to use when the request names none. */
+  recipe?: string;
+}
+
+export type StoredCredentialKind = 'basic' | 'digest' | 'form' | 'ssh-password' | 'ssh-key' | 'telnet';
+
 export interface Syslog {
   claimId: ClaimId;
   secret: ClaimSecret;
@@ -835,7 +1505,7 @@ export interface System {
   features?: string;
   /** Its Wi-Fi radios' bands, such as 2g,5g. */
   wifi_bands?: string;
-  /** What its add-ons can do for a codec */
+  /** What its add-ons can do for a codec, comma separated. */
   capabilities?: string;
 }
 
@@ -876,10 +1546,119 @@ export interface Tunnel {
   hubAddress: Ipv4;
 }
 
+/** The gate's first control frame on a tunnel socket (ssh -J, ssh -W). `host` is a name as the person typed it, never an address the gate resolved; what it reaches is the decision service's to decide. */
+export interface TunnelOpen {
+  tunnel: TunnelOpenTunnel;
+}
+
+export interface TunnelOpenTunnel {
+  host: string;
+  port: number;
+}
+
 export interface TunnelTest {
   claimId: ClaimId;
   secret: ClaimSecret;
   seconds?: number;
+}
+
+export interface UiSessionClosed {
+  closed: unknown;
+  /** Whether the device's own logout ran and was answered. */
+  signedOut: boolean;
+}
+
+/** The audit events that follow a device web UI session after its credential.use. */
+export interface UiSessionEvent {
+  event: UiSessionEventEvent;
+  /** The grant's sub. */
+  person?: string;
+  tenant?: string;
+  at: string;
+  gatewayId: LinkGatewayId;
+  caller?: string;
+  target?: string;
+  session: string;
+  /** On session.close; ended, the product session (the grant's sid) ended. */
+  reason?: UiSessionEventReason;
+  /** On session.close, whether the device's own logout ran and was answered. */
+  signedOut?: boolean;
+  /** On session.open, for basic and digest: the session holds the device credential, sealed, and lives at most SESSION_SEALED_TTL_SECONDS (900 by default). */
+  sealedCredential?: boolean;
+  context?: AuditContext;
+}
+
+export type UiSessionEventEvent = 'session.open' | 'session.close';
+
+/** On session.close; ended, the product session (the grant's sid) ended. */
+export type UiSessionEventReason = 'closed' | 'idle' | 'ended';
+
+export interface UiSessionOpen {
+  mgmtHost: IpAddress;
+  mgmtSshPort?: LinkPort;
+  /** The web UI's port. Unset, the model's default. */
+  mgmtUiPort?: LinkPort;
+  mgmtUiScheme?: UiSessionOpenMgmtUiScheme;
+  /** The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it; CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified. */
+  mgmtUiVerify?: string;
+  /** A key of the models catalog; selects the status and restart commands. */
+  model?: string;
+  sshUser?: string;
+  /** The host key the gateway reported for itself. Unset, the known_hosts file. */
+  sshHostKey?: SshPublicKeyLine;
+  /** A key from POST /ssh/keys. */
+  sshKeyId?: string;
+  /** An OpenSSH certificate for that key, signed by a CA the gateway trusts. */
+  sshCertificate?: string;
+  /** false never offers the fleet key to this gateway. */
+  fleetKey?: boolean;
+  credential: UiSessionOpenCredential;
+  /** The LAN device this session opens, as the grant's device names it (`<gatewayId>/<label>`); left out, the gateway itself. */
+  label?: string;
+  audit?: AuditContext;
+  idleSeconds?: number;
+  ttlSeconds?: number;
+}
+
+export interface UiSessionOpenCredential {
+  kind: UiSessionOpenCredentialKind;
+  /** Unset, the stored credential's. No ':' for basic and digest. */
+  username?: string;
+  /** A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at most. */
+  grant: string;
+  /** A login recipe installed in RECIPE_DIR, e.g. acme/router@1. */
+  recipe?: string;
+  /** A declarative recipe inline (wg-gateway-link docs/recipes.md). */
+  recipeDocument?: LoginRecipe;
+  /** The plain form login, when no recipe is named. */
+  form?: UiSessionOpenCredentialForm;
+}
+
+/** The plain form login, when no recipe is named. */
+export interface UiSessionOpenCredentialForm {
+  path?: string;
+  usernameField?: string;
+  passwordField?: string;
+}
+
+export type UiSessionOpenCredentialKind = 'basic' | 'digest' | 'form';
+
+export type UiSessionOpenMgmtUiScheme = 'http' | 'https';
+
+export interface UiSessionOpened {
+  /** gateway-link's own session id. Give it to the browser as the cookie, or send it as X-Gateway-Session. It is the only thing of the sign-in that leaves this service. */
+  sessionId: string;
+  cookie: UiSessionOpenedCookie;
+  /** A Set-Cookie value for the browser, HttpOnly and Secure. */
+  setCookie: string;
+  idleSeconds: number;
+  /** Unix seconds. */
+  expiresAt: number;
+}
+
+export interface UiSessionOpenedCookie {
+  name: string;
+  value: string;
 }
 
 /** Seconds since 1970 on the gateway's clock. */
@@ -944,7 +1723,7 @@ export interface WifiNetwork {
   /** OpenWrt's encryption word, psk2, sae, none or eap among them. */
   security: string;
   hidden?: boolean;
-  /** The passphrase */
+  /** The passphrase, for a PSK network. */
   key?: string;
   eap?: WifiNetworkEap;
 }

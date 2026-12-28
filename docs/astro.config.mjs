@@ -35,6 +35,8 @@ export default defineConfig({
 						{ title: 'Gateway to manager (HTTPS)', url: '/pulzros-manager/spec/manager.json' },
 						{ title: 'Management channel (MQTT)', url: '/pulzros-manager/spec/mgmt.json' },
 						{ title: 'Gateway console API', url: '/pulzros-manager/spec/gateway.json' },
+						{ title: 'gateway-link internal API', url: '/pulzros-manager/spec/link.json' },
+						{ title: 'SSH front door decisions', url: '/pulzros-manager/spec/gate.json' },
 					],
 				},
 			}),

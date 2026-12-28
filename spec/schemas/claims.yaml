@@ -71,9 +71,64 @@ $defs:
         description: >
           The manager's Ed25519 public key, PEM. The gateway trusts it for
           console sign-in tokens and recovery answers from then on, and refuses
-          a bundle without one.
+          a bundle without one. A gateway that was named a manager before its
+          claim has dropped its image's recovery key, so for it this is the
+          only one.
         type: string
       mqtt: {$ref: '#/$defs/MqttLogin'}
+      manager: {$ref: '#/$defs/ManagerSettings'}
+
+  ManagerSettings:
+    description: >
+      The manager a gateway answers to, when it is not the one its image
+      names. Sent in the bundle, the offline bundle and the adopt answer;
+      also what a manager gives out for a local admin to paste before the
+      claim (the console's Use Another Manager, or pulzr-claim manager set),
+      and what a first-boot seed carries. Its lists replace the image's CA,
+      fleet keys and recovery key, never merged with them: from then on only
+      this manager's certificates, keys and recoveryPublicKey open the
+      gateway. A bundle without it keeps what was stored; one with it
+      replaces it whole. One bad field refuses the whole adoption and
+      nothing is written. A factory reset forgets it.
+    type: object
+    required: [url]
+    properties:
+      url:
+        description: >
+          https only, a host name (no user, no IP literal in brackets, no
+          percent escapes), an optional port and a plain path; no query or
+          fragment; a trailing / is dropped. As PulzrOS's manager.sh checks it. The gateway's calls to its manager go here, and its
+          device-firmware hosts default to fw.<this host>.
+        type: string
+        pattern: '^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$'
+        maxLength: 512
+      sshUserCAs:
+        description: >
+          The SSH user CAs whose certificates the gateway accepts, as
+          authorized_keys lines (ssh-ed25519 only, comment allowed). [] or
+          absent: no certificate is accepted (never the image's CA). To rotate,
+          list the old and new CA together, then adopt again or push.
+        type: array
+        maxItems: 8
+        items:
+          type: string
+          pattern: '^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}( [^\r\n]*)?$'
+      fleetKeys:
+        description: >
+          root's authorized_keys: ssh-ed25519, ecdsa-sha2-nistp256, or ssh-rsa
+          of 3072 bits or more. [] or absent: none. None may be one of the CAs.
+        type: array
+        maxItems: 32
+        items:
+          type: string
+          pattern: '^(ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa) [A-Za-z0-9+/]+={0,2}( [^\r\n]*)?$'
+      consoleCa:
+        description: >
+          base64 DER of an X.509 CA the console certificates must chain to
+          (as openssl verify -partial_chain). Absent: the console certificate
+          is not pinned to a CA.
+        type: string
+        contentEncoding: base64
 
   MqttLogin:
     type: object
@@ -135,7 +190,7 @@ $defs:
       - $ref: '#/$defs/Proof'
       - type: object
         properties:
-          code: {type: string, description: On a poll, the code the start answered with.}
+          code: {type: string, description: 'On a poll, the code the start answered with.'}
 
   Syslog:
     allOf:
@@ -219,7 +274,7 @@ $defs:
         description: OpenWrt's encryption word, psk2, sae, none or eap among them.
         type: string
       hidden: {type: boolean}
-      key: {type: string, description: The passphrase, for a PSK network.}
+      key: {type: string, description: 'The passphrase, for a PSK network.'}
       eap:
         type: object
         properties:

@@ -186,7 +186,7 @@ $defs:
           What it runs on: mains, lost (the input is out and only its stored
           charge holds it up) or battery.
         enum: [mains, lost, battery]
-      lostAgo: {type: [integer, 'null'], minimum: 0, description: Seconds since the input failed, while it is out.}
+      lostAgo: {type: [integer, 'null'], minimum: 0, description: 'Seconds since the input failed, while it is out.'}
       battery: {anyOf: [{type: 'null'}, {$ref: '#/$defs/Battery'}]}
       history:
         type: array
@@ -242,7 +242,7 @@ $defs:
           without lorawan.
         type: string
       wifi_bands: {type: string, description: 'Its Wi-Fi radios'' bands, such as 2g,5g.'}
-      capabilities: {type: string, description: What its add-ons can do for a codec, comma separated.}
+      capabilities: {type: string, description: 'What its add-ons can do for a codec, comma separated.'}
     additionalProperties: {type: string, maxLength: 64}
 
   SimSlot:

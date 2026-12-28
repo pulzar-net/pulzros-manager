@@ -15,7 +15,12 @@ and any manager, and the code a manager needs to keep it.
   - `manager.yaml` (OpenAPI 3.1) for the routes a gateway calls on its manager;
   - `mgmt.yaml` (AsyncAPI 3.0) for the MQTT management channel;
   - `gateway.yaml` (OpenAPI 3.1) for the gateway's console API, as a manager calls it;
-  - `schemas/`, the JSON Schemas all three share.
+  - `link.yaml` (OpenAPI 3.1) for what a manager calls on wg-gateway-link to reach
+    a gateway and the devices behind it: the write-only credential block, and the
+    audit event written for every use of one;
+  - `gate.yaml` (OpenAPI 3.1) for what ssh-gate asks a manager about every SSH key,
+    login, approval and channel;
+  - `schemas/`, the JSON Schemas they share.
 
   PulzrOS is to be checked against it; see [Versioning](/pulzros-manager/versioning.html).
 - **The Python package** `pulzros-manager`:

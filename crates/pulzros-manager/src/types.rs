@@ -160,6 +160,10 @@ pub struct AnswerNetworkProvider {
     pub name: Option<String>,
 }
 
+/// Copied into the audit events of this use: who asked, and why. Keys are identifiers; values are
+/// short strings, numbers or booleans.
+pub type AuditContext = BTreeMap<String, Value>;
+
 /// The battery that holds the gateway up, as its board reads it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Battery {
@@ -208,10 +212,52 @@ pub struct Bundle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub org: Option<String>,
     /// The manager's Ed25519 public key, PEM. The gateway trusts it for console sign-in tokens and
-    /// recovery answers from then on, and refuses a bundle without one.
+    /// recovery answers from then on, and refuses a bundle without one. A gateway that was named a
+    /// manager before its claim has dropped its image's recovery key, so for it this is the only
+    /// one.
     #[serde(rename = "recoveryPublicKey")]
     pub recovery_public_key: String,
     pub mqtt: MqttLogin,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manager: Option<ManagerSettings>,
+}
+
+/// The gate's first control frame on a channel socket. Check again that this connection may open
+/// `gateway`: the gate only passes on what the person chose.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChannelOpen {
+    pub open: ChannelOpenOpen,
+    /// The gateway id chosen, from the login or the list.
+    pub gateway: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChannelOpenOpen {
+    pub kind: ChannelOpenOpenKind,
+    /// For exec only; no NUL; at most 8192 bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// Never with sftp.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pty: Option<ChannelOpenOpenPty>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ChannelOpenOpenKind {
+    #[serde(rename = "shell")]
+    #[default]
+    Shell,
+    #[serde(rename = "exec")]
+    Exec,
+    #[serde(rename = "sftp")]
+    Sftp,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChannelOpenOpenPty {
+    pub term: String,
+    pub cols: i64,
+    pub rows: i64,
 }
 
 /// A claim's public id: twelve Crockford base32 characters without I, L, O or U, grouped 4-4-4.
@@ -232,6 +278,13 @@ pub enum ClaimState {
     Collected,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Close {
+    /// e.g. client-closed. For the records only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
 /// The bundle was collected more than ten minutes ago, by a poll whose answer may never have
 /// arrived. Its broker password must be reissued.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -240,17 +293,391 @@ pub struct Collected {
     pub error: String,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CommandStatus {
+    #[serde(rename = "gatewayId")]
+    pub gateway_id: String,
+    pub model: String,
+    #[serde(rename = "exitStatus", default)]
+    pub exit_status: Option<i64>,
+    pub output: String,
+}
+
 /// sha256 of the claim secret's text, 64 lowercase hex digits.
 pub type Commitment = String;
+
+/// The answer to a login.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Connection {
+    /// The decision service's id for it, used in every path after.
+    pub connection: String,
+    /// approved, or pending while a person approves it in a browser. Anything else is refused.
+    pub state: ConnectionState,
+    /// Who it is, for the gate's log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    /// {} when the user name named none: a terminal login then shows the gateway list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway: Option<GateGateway>,
+    /// Seconds between status polls while it waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interval: Option<i64>,
+    /// For pending only. Single-use, bound to this connection, behind a sign-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<ConnectionApproval>,
+    /// Printed when the name matched nothing; with reason ambiguous, shown above the gateway list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice: Option<ConnectionNotice>,
+}
+
+/// For pending only. Single-use, bound to this connection, behind a sign-in.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ConnectionApproval {
+    pub url: String,
+    #[serde(rename = "expiresIn", default, skip_serializing_if = "Option::is_none")]
+    pub expires_in: Option<i64>,
+}
+
+/// Printed when the name matched nothing; with reason ambiguous, shown above the gateway list.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ConnectionNotice {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ConnectionState {
+    #[serde(rename = "pending")]
+    #[default]
+    Pending,
+    #[serde(rename = "approved")]
+    Approved,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "expired")]
+    Expired,
+    #[serde(rename = "closed")]
+    Closed,
+}
+
+/// Asked every interval while a login waits, and every RECHECK_SECONDS for as long as it lasts.
+/// refused, expired and closed end the connection: a removed key, a revoked approval or a person no
+/// longer allowed in is cut off within RECHECK_SECONDS.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ConnectionStatus {
+    pub state: ConnectionState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ConsoleSignin {
     #[serde(rename = "claimId")]
     pub claim_id: ClaimId,
     pub secret: ClaimSecret,
-    /// On a poll
+    /// On a poll, the code the start answered with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+}
+
+/// How to sign in to one device, for the request that carries it. The secret is not in it: `grant`
+/// lets gateway-link read the stored credential from OpenBao for this one use, then drop it. Never
+/// logged, stored or returned. Each use is an audit event naming the grant's person. (gateway-link
+/// also takes an inline `secret` instead of the grant where CREDENTIAL_INLINE_SECRETS=1, for a
+/// deployment without OpenBao. It is off by default, and a manager never sends one.)
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Credential {
+    /// Must be the stored credential's kind, or the use is refused.
+    pub kind: CredentialKind,
+    /// Unset, the stored credential's. No ':' for basic and digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    /// A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at
+    /// most.
+    pub grant: Secret,
+    /// A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<String>,
+    /// A declarative recipe inline (wg-gateway-link docs/recipes.md).
+    #[serde(rename = "recipeDocument", default, skip_serializing_if = "Option::is_none")]
+    pub recipe_document: Option<LoginRecipe>,
+    /// The plain form login, when no recipe is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<CredentialForm>,
+}
+
+/// The plain form login, when no recipe is named.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CredentialForm {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(rename = "usernameField", default, skip_serializing_if = "Option::is_none")]
+    pub username_field: Option<String>,
+    #[serde(rename = "passwordField", default, skip_serializing_if = "Option::is_none")]
+    pub password_field: Option<String>,
+}
+
+/// The claims of a grant: a product's word that this person may use this stored credential on this
+/// device, now, for this. The product (a console, a dealer portal) signs it once it has decided,
+/// with a key its issuer publishes (JWKS); gateway-link sends it to OpenBao's JWT auth method,
+/// whose role checks the issuer's signature, the audience, the expiry and `use`, and whose policy,
+/// templated on `tenant` and `credential`, reads that one secret (KV v2) and nothing else. The
+/// role's user_claim is `jti`, not `sub`: OpenBao evaluates a templated policy against the alias's
+/// current metadata, so an alias per person would let one grant's login re-scope another's live
+/// token. The person comes in through claim_mappings (sub as person). gateway-link also refuses a
+/// grant whose `device` is not the call's gateway (or the forward's LAN device), whose `jti` it has
+/// redeemed before, whose life is over two minutes, or whose tenant or credential does not match
+/// its pattern. Header: alg EdDSA, ES256 or RS256, with a kid.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CredentialGrant {
+    /// The product that decided, as its OIDC issuer (bound by the OpenBao role).
+    pub iss: String,
+    /// gateway-link's audience, the same one its own access tokens name.
+    pub aud: Value,
+    /// The person, by the issuer's stable id. Named in every audit event of the use.
+    pub sub: String,
+    /// Unix seconds.
+    pub iat: i64,
+    /// Unix seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nbf: Option<i64>,
+    /// Unix seconds; at most 120 after iat.
+    pub exp: i64,
+    /// The grant's id, unique per grant: never reused, by any person. The OpenBao role keys its
+    /// entity alias on it, so two grants sharing one would share one scope. Redeemed once.
+    pub jti: String,
+    /// The organization the credential belongs to (a dealer, a site's owner). One KV path segment,
+    /// no '/'.
+    pub tenant: String,
+    /// The stored credential's id within the tenant. One KV path segment, no '/'.
+    pub credential: String,
+    /// What it opens, exactly: the call's gatewayId for the gateway itself, or
+    /// `<gatewayId>/<label>` for the device on its LAN that the call's label names. One is never
+    /// accepted for the other.
+    pub device: String,
+    /// The person's session at the product. When it ends, so do the device sessions opened with its
+    /// grants.
+    pub sid: String,
+    /// web, a device web UI session (basic, digest, form); shell, a terminal, command or session
+    /// socket (ssh-password, ssh-key, telnet); rotate, setting a new secret on the device and
+    /// storing it.
+    pub r#use: CredentialGrantUse,
+}
+
+/// web, a device web UI session (basic, digest, form); shell, a terminal, command or session socket
+/// (ssh-password, ssh-key, telnet); rotate, setting a new secret on the device and storing it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CredentialGrantUse {
+    #[serde(rename = "web")]
+    #[default]
+    Web,
+    #[serde(rename = "shell")]
+    Shell,
+    #[serde(rename = "rotate")]
+    Rotate,
+}
+
+/// Must be the stored credential's kind, or the use is refused.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CredentialKind {
+    #[serde(rename = "basic")]
+    #[default]
+    Basic,
+    #[serde(rename = "digest")]
+    Digest,
+    #[serde(rename = "form")]
+    Form,
+    #[serde(rename = "ssh-password")]
+    SshPassword,
+    #[serde(rename = "ssh-key")]
+    SshKey,
+    #[serde(rename = "telnet")]
+    Telnet,
+}
+
+/// The audit event for one use of a credential: a JSON log line, and a POST to the audit webhook
+/// where one is configured (signed with HMAC-SHA256 of the body in X-Audit-Signature). It never
+/// carries the secret, a cookie or a session id; a session is named by a short digest of its id,
+/// enough to tie its events together.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CredentialUse {
+    pub event: String,
+    /// The grant's sub. OpenBao's own audit log shows it in the clear too, and hashes secret
+    /// values.
+    pub person: String,
+    /// The grant's iss.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer: Option<String>,
+    /// The grant's tenant.
+    pub tenant: String,
+    /// The grant's credential.
+    pub credential: String,
+    /// The grant's device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#use: Option<CredentialUseUse>,
+    /// The grant's jti. A refused or replayed grant is audited too.
+    pub grant: String,
+    /// The grant's sid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sid: Option<String>,
+    /// When, UTC, to the second.
+    pub at: String,
+    pub kind: CredentialUseKind,
+    /// What it was used for, e.g. ui-session, exec, status, restart, shell, session, lan-shell,
+    /// lan-telnet.
+    pub purpose: String,
+    /// ok, the device accepted it; refused, it did not; error, it could not be tried.
+    pub result: CredentialUseResult,
+    #[serde(rename = "gatewayId")]
+    pub gateway_id: LinkGatewayId,
+    /// The client id of the decision service that sent it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<String>,
+    /// The address and port it was used on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// The login recipe used, or inline for one sent with the credential.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<String>,
+    /// The first 12 hex digits of sha256 of the device session's id, never the id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// Why, for a refusal or an error; never the device's answer, which may echo the secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<AuditContext>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CredentialUseKind {
+    #[serde(rename = "basic")]
+    #[default]
+    Basic,
+    #[serde(rename = "digest")]
+    Digest,
+    #[serde(rename = "form")]
+    Form,
+    #[serde(rename = "ssh-password")]
+    SshPassword,
+    #[serde(rename = "ssh-key")]
+    SshKey,
+    #[serde(rename = "telnet")]
+    Telnet,
+}
+
+/// ok, the device accepted it; refused, it did not; error, it could not be tried.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CredentialUseResult {
+    #[serde(rename = "ok")]
+    #[default]
+    Ok,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "error")]
+    Error,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CredentialUseUse {
+    #[serde(rename = "web")]
+    #[default]
+    Web,
+    #[serde(rename = "shell")]
+    Shell,
+    #[serde(rename = "rotate")]
+    Rotate,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Credentialed {
+    #[serde(rename = "mgmtHost")]
+    pub mgmt_host: IpAddress,
+    #[serde(rename = "mgmtSshPort", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ssh_port: Option<LinkPort>,
+    /// The web UI's port. Unset, the model's default.
+    #[serde(rename = "mgmtUiPort", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_port: Option<LinkPort>,
+    #[serde(rename = "mgmtUiScheme", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_scheme: Option<CredentialedMgmtUiScheme>,
+    /// The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it;
+    /// CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified.
+    #[serde(rename = "mgmtUiVerify", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_verify: Option<String>,
+    /// A key of the models catalog; selects the status and restart commands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(rename = "sshUser", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_user: Option<String>,
+    /// The host key the gateway reported for itself. Unset, the known_hosts file.
+    #[serde(rename = "sshHostKey", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_host_key: Option<SshPublicKeyLine>,
+    /// A key from POST /ssh/keys.
+    #[serde(rename = "sshKeyId", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_key_id: Option<String>,
+    /// An OpenSSH certificate for that key, signed by a CA the gateway trusts.
+    #[serde(rename = "sshCertificate", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_certificate: Option<String>,
+    /// false never offers the fleet key to this gateway.
+    #[serde(rename = "fleetKey", default, skip_serializing_if = "Option::is_none")]
+    pub fleet_key: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential: Option<CredentialedCredential>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audit: Option<AuditContext>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CredentialedCredential {
+    pub kind: CredentialedCredentialKind,
+    /// Unset, the stored credential's. No ':' for basic and digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    /// A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at
+    /// most.
+    pub grant: Secret,
+    /// A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<String>,
+    /// A declarative recipe inline (wg-gateway-link docs/recipes.md).
+    #[serde(rename = "recipeDocument", default, skip_serializing_if = "Option::is_none")]
+    pub recipe_document: Option<LoginRecipe>,
+    /// The plain form login, when no recipe is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<CredentialedCredentialForm>,
+}
+
+/// The plain form login, when no recipe is named.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CredentialedCredentialForm {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(rename = "usernameField", default, skip_serializing_if = "Option::is_none")]
+    pub username_field: Option<String>,
+    #[serde(rename = "passwordField", default, skip_serializing_if = "Option::is_none")]
+    pub password_field: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CredentialedCredentialKind {
+    #[serde(rename = "ssh-key")]
+    #[default]
+    SshKey,
+    #[serde(rename = "ssh-password")]
+    SshPassword,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CredentialedMgmtUiScheme {
+    #[serde(rename = "http")]
+    #[default]
+    Http,
+    #[serde(rename = "https")]
+    Https,
 }
 
 /// A Linux network device name.
@@ -315,6 +742,110 @@ pub struct Error {
 
 /// A gateway's EUI-64, sixteen lowercase hex digits.
 pub type Eui = String;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ExecRequest {
+    #[serde(rename = "mgmtHost")]
+    pub mgmt_host: IpAddress,
+    #[serde(rename = "mgmtSshPort", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ssh_port: Option<LinkPort>,
+    /// The web UI's port. Unset, the model's default.
+    #[serde(rename = "mgmtUiPort", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_port: Option<LinkPort>,
+    #[serde(rename = "mgmtUiScheme", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_scheme: Option<ExecRequestMgmtUiScheme>,
+    /// The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it;
+    /// CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified.
+    #[serde(rename = "mgmtUiVerify", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_verify: Option<String>,
+    /// A key of the models catalog; selects the status and restart commands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(rename = "sshUser", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_user: Option<String>,
+    /// The host key the gateway reported for itself. Unset, the known_hosts file.
+    #[serde(rename = "sshHostKey", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_host_key: Option<SshPublicKeyLine>,
+    /// A key from POST /ssh/keys.
+    #[serde(rename = "sshKeyId", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_key_id: Option<String>,
+    /// An OpenSSH certificate for that key, signed by a CA the gateway trusts.
+    #[serde(rename = "sshCertificate", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_certificate: Option<String>,
+    /// false never offers the fleet key to this gateway.
+    #[serde(rename = "fleetKey", default, skip_serializing_if = "Option::is_none")]
+    pub fleet_key: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential: Option<ExecRequestCredential>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audit: Option<AuditContext>,
+    pub command: String,
+    /// At most 8 MiB decoded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stdin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ExecRequestCredential {
+    pub kind: ExecRequestCredentialKind,
+    /// Unset, the stored credential's. No ':' for basic and digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    /// A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at
+    /// most.
+    pub grant: Secret,
+    /// A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<String>,
+    /// A declarative recipe inline (wg-gateway-link docs/recipes.md).
+    #[serde(rename = "recipeDocument", default, skip_serializing_if = "Option::is_none")]
+    pub recipe_document: Option<LoginRecipe>,
+    /// The plain form login, when no recipe is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<ExecRequestCredentialForm>,
+}
+
+/// The plain form login, when no recipe is named.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ExecRequestCredentialForm {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(rename = "usernameField", default, skip_serializing_if = "Option::is_none")]
+    pub username_field: Option<String>,
+    #[serde(rename = "passwordField", default, skip_serializing_if = "Option::is_none")]
+    pub password_field: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ExecRequestCredentialKind {
+    #[serde(rename = "ssh-key")]
+    #[default]
+    SshKey,
+    #[serde(rename = "ssh-password")]
+    SshPassword,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ExecRequestMgmtUiScheme {
+    #[serde(rename = "http")]
+    #[default]
+    Http,
+    #[serde(rename = "https")]
+    Https,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ExecResult {
+    #[serde(rename = "exitStatus", default)]
+    pub exit_status: Option<i64>,
+    #[serde(rename = "timedOut")]
+    pub timed_out: bool,
+    pub truncated: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Facts {
@@ -482,6 +1013,125 @@ pub struct FactsWiredRoutersItem {
     pub mac: Option<Mac>,
 }
 
+/// A refusal. `error` is printed on the person's terminal, so it is written for them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct GateError {
+    pub error: String,
+    /// A short code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// A gateway, by the decision service's id. `eui` is read as `id` when `id` is absent; null is read
+/// as absent.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct GateGateway {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eui: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// The gateways this person may open, for a terminal login whose user name named none.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct GatewayList {
+    pub result: Vec<GatewayListResultItem>,
+    /// Gateways the person could open but that cannot be reached yet, said under the list.
+    #[serde(rename = "withoutCertificates", default, skip_serializing_if = "Option::is_none")]
+    pub without_certificates: Option<i64>,
+}
+
+/// `eui` is read as `id` when `id` is absent; null is read as absent.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct GatewayListResultItem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eui: Option<String>,
+    /// Shown with control characters removed; (unnamed) when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Display text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub org: Option<String>,
+    /// Display text; null when the gateway never reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<String>,
+    /// tui labels the row Console.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opens: Option<GatewayListResultItemOpens>,
+}
+
+/// tui labels the row Console.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GatewayListResultItemOpens {
+    #[serde(rename = "shell")]
+    #[default]
+    Shell,
+    #[serde(rename = "tui")]
+    Tui,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HostKey {
+    #[serde(rename = "hostKey")]
+    pub host_key: SshPublicKeyLine,
+}
+
+/// A gateway (no `reach`) or a person's device (`reach`: the gateway addresses it may open
+/// connections to, and nothing else).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HubPeer {
+    #[serde(rename = "publicKey")]
+    pub public_key: WireguardKey,
+    pub address: Ipv4,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reach: Option<Vec<Ipv4>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HubPeerKeys {
+    pub keys: Vec<WireguardKey>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HubPeerSet {
+    pub version: String,
+    pub peers: Vec<HubPeer>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HubPeerSetApplied {
+    pub version: String,
+    /// How many were kept; a device colliding with a gateway is left out.
+    pub peers: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HubPeerState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endpoint: Option<String>,
+    /// Unix seconds; 0 when never.
+    #[serde(rename = "latestHandshake", default, skip_serializing_if = "Option::is_none")]
+    pub latest_handshake: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rx: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HubStatus {
+    /// The peer set the hub last applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(rename = "publicKey")]
+    pub public_key: WireguardKey,
+    pub peers: BTreeMap<String, HubPeerState>,
+}
+
 pub type Iccid = String;
 
 pub type IpAddress = String;
@@ -490,6 +1140,21 @@ pub type Ipv4 = String;
 
 /// An interface address with its prefix, a.b.c.d/nn.
 pub type Ipv4Cidr = String;
+
+/// Before the client signs anything, whether this key is worth asking for a signature.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct KeyCheck {
+    /// Any type a client offers (ssh-dss too); a key that may not sign in is answered no.
+    #[serde(rename = "publicKey")]
+    pub public_key: String,
+}
+
+/// Yes or no, and nothing more: the caller is not authenticated yet, and this is how a scanner
+/// would learn which keys are known.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct KeyKnown {
+    pub known: bool,
+}
 
 /// The LAN: its address, ports and links, each client with its lease, policy and traffic per
 /// uplink, what is exposed and forwarded, and the tunnels it dials out to a customer's own servers.
@@ -603,6 +1268,22 @@ pub enum LanExposedItemProto {
     Udp,
 }
 
+/// A client on the gateway's LAN, through the forward the gateway opened.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LanForward {
+    pub target: LanForwardTarget,
+    /// One of LAN_FORWARD_PORTS (default 40000-40015).
+    pub port: LinkPort,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LanForwardTarget {
+    #[serde(rename = "mgmtHost")]
+    pub mgmt_host: IpAddress,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct LanForwardsItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -673,6 +1354,90 @@ pub enum LanTunnelReach {
     Lan,
     #[serde(rename = "devices")]
     Devices,
+}
+
+/// The caller's id for the gateway. Used in logs and audit events; never dialled.
+pub type LinkGatewayId = String;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LinkHealth {
+    pub status: String,
+    pub models: Vec<String>,
+    #[serde(rename = "sshKeyConfigured")]
+    pub ssh_key_configured: bool,
+    pub network: String,
+    pub cidrs: Vec<String>,
+    pub hub: bool,
+    #[serde(rename = "tunnelUp", default, skip_serializing_if = "Option::is_none")]
+    pub tunnel_up: Option<bool>,
+    #[serde(rename = "sessionStore")]
+    pub session_store: LinkHealthSessionStore,
+    pub plugins: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub socks: Option<LinkHealthSocks>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LinkHealthSessionStore {
+    #[serde(rename = "shared")]
+    #[default]
+    Shared,
+    #[serde(rename = "process")]
+    Process,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LinkHealthSocks {
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grants: Option<i64>,
+}
+
+pub type LinkPort = i64;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LinkTarget {
+    #[serde(rename = "mgmtHost")]
+    pub mgmt_host: IpAddress,
+    #[serde(rename = "mgmtSshPort", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ssh_port: Option<LinkPort>,
+    /// The web UI's port. Unset, the model's default.
+    #[serde(rename = "mgmtUiPort", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_port: Option<LinkPort>,
+    #[serde(rename = "mgmtUiScheme", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_scheme: Option<LinkTargetMgmtUiScheme>,
+    /// The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it;
+    /// CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified.
+    #[serde(rename = "mgmtUiVerify", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_verify: Option<String>,
+    /// A key of the models catalog; selects the status and restart commands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(rename = "sshUser", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_user: Option<String>,
+    /// The host key the gateway reported for itself. Unset, the known_hosts file.
+    #[serde(rename = "sshHostKey", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_host_key: Option<SshPublicKeyLine>,
+    /// A key from POST /ssh/keys.
+    #[serde(rename = "sshKeyId", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_key_id: Option<String>,
+    /// An OpenSSH certificate for that key, signed by a CA the gateway trusts.
+    #[serde(rename = "sshCertificate", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_certificate: Option<String>,
+    /// false never offers the fleet key to this gateway.
+    #[serde(rename = "fleetKey", default, skip_serializing_if = "Option::is_none")]
+    pub fleet_key: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LinkTargetMgmtUiScheme {
+    #[serde(rename = "http")]
+    #[default]
+    Http,
+    #[serde(rename = "https")]
+    Https,
 }
 
 /// What the USB, Ethernet and SIM lock is set to, and what it kept off recently.
@@ -756,8 +1521,219 @@ pub struct LockOnly {
     pub lock: LockFacts,
 }
 
+/// A login with its proof. Check it yourself (RFC 4252 section 7): the request's user is
+/// `username`, its service ssh-connection, its method publickey and its signed flag true; its
+/// algorithm one accepted (never ssh-rsa, which is SHA-1, nor DSA) and the signature's the same;
+/// its key blob `publicKey`'s; the signature verifies with that key over string(sessionId) ||
+/// request, as pulzros-manager's ssh_keys.verify_userauth and ssh-gate's
+/// ssh_gate.proof.verify_userauth do. Record sessionId and refuse one seen before.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Login {
+    #[serde(rename = "publicKey")]
+    pub public_key: SshPublicKey,
+    /// What the person typed before the @, usually a gateway's name or id.
+    pub username: String,
+    /// The connection's exchange hash.
+    #[serde(rename = "sessionId")]
+    pub session_id: String,
+    /// The client's SSH_MSG_USERAUTH_REQUEST, from its message type byte (50) through the public
+    /// key blob.
+    pub request: String,
+    /// The SSH signature that followed it.
+    pub signature: String,
+    /// Believe it only from the gate's own identity.
+    #[serde(rename = "clientIp", default, skip_serializing_if = "Option::is_none")]
+    pub client_ip: Option<String>,
+    #[serde(rename = "clientVersion", default, skip_serializing_if = "Option::is_none")]
+    pub client_version: Option<String>,
+}
+
+/// A declarative login recipe. wg-gateway-link docs/recipes.md is the reference.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginRecipe {
+    pub recipe: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<LoginRecipeKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<LoginStep>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inject: Option<LoginRecipeInject>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logout: Option<LoginRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe: Option<String>,
+    #[serde(rename = "idleSeconds", default, skip_serializing_if = "Option::is_none")]
+    pub idle_seconds: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub telnet: Option<LoginRecipeTelnet>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginRecipeInject {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<BTreeMap<String, String>>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LoginRecipeKind {
+    #[serde(rename = "form")]
+    #[default]
+    Form,
+    #[serde(rename = "basic")]
+    Basic,
+    #[serde(rename = "digest")]
+    Digest,
+    #[serde(rename = "telnet")]
+    Telnet,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginRecipeTelnet {
+    #[serde(rename = "usernamePrompt", default, skip_serializing_if = "Option::is_none")]
+    pub username_prompt: Option<String>,
+    #[serde(rename = "passwordPrompt", default, skip_serializing_if = "Option::is_none")]
+    pub password_prompt: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<LoginRequestMethod>,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<BTreeMap<String, Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub json: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LoginRequestMethod {
+    #[serde(rename = "GET")]
+    #[default]
+    GET,
+    #[serde(rename = "POST")]
+    POST,
+    #[serde(rename = "PUT")]
+    PUT,
+    #[serde(rename = "PATCH")]
+    PATCH,
+    #[serde(rename = "DELETE")]
+    DELETE,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginStep {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<LoginStepMethod>,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<BTreeMap<String, Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub json: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extract: Option<BTreeMap<String, LoginStepExtractValue>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expect: Option<LoginStepExpect>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginStepExpect {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<Vec<i64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cookie: Option<String>,
+    #[serde(rename = "newCookie", default, skip_serializing_if = "Option::is_none")]
+    pub new_cookie: Option<bool>,
+    #[serde(rename = "bodyHas", default, skip_serializing_if = "Option::is_none")]
+    pub body_has: Option<String>,
+    #[serde(rename = "bodyNot", default, skip_serializing_if = "Option::is_none")]
+    pub body_not: Option<String>,
+    #[serde(rename = "locationNot", default, skip_serializing_if = "Option::is_none")]
+    pub location_not: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginStepExtractValue {
+    pub from: LoginStepExtractValueFrom,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub regex: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LoginStepExtractValueFrom {
+    #[serde(rename = "body")]
+    #[default]
+    Body,
+    #[serde(rename = "json")]
+    Json,
+    #[serde(rename = "header")]
+    Header,
+    #[serde(rename = "cookie")]
+    Cookie,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LoginStepMethod {
+    #[serde(rename = "GET")]
+    #[default]
+    GET,
+    #[serde(rename = "POST")]
+    POST,
+    #[serde(rename = "PUT")]
+    PUT,
+    #[serde(rename = "PATCH")]
+    PATCH,
+    #[serde(rename = "DELETE")]
+    DELETE,
+}
+
 /// A MAC-48, lowercase, colon separated.
 pub type Mac = String;
+
+/// The manager a gateway answers to, when it is not the one its image names. Sent in the bundle,
+/// the offline bundle and the adopt answer; also what a manager gives out for a local admin to
+/// paste before the claim (the console's Use Another Manager, or pulzr-claim manager set), and what
+/// a first-boot seed carries. Its lists replace the image's CA, fleet keys and recovery key, never
+/// merged with them: from then on only this manager's certificates, keys and recoveryPublicKey open
+/// the gateway. A bundle without it keeps what was stored; one with it replaces it whole. One bad
+/// field refuses the whole adoption and nothing is written. A factory reset forgets it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ManagerSettings {
+    /// https only, a host name (no user, no IP literal in brackets, no percent escapes), an
+    /// optional port and a plain path; no query or fragment; a trailing / is dropped. As PulzrOS's
+    /// manager.sh checks it. The gateway's calls to its manager go here, and its device-firmware
+    /// hosts default to fw.<this host>.
+    pub url: String,
+    /// The SSH user CAs whose certificates the gateway accepts, as authorized_keys lines
+    /// (ssh-ed25519 only, comment allowed). [] or absent: no certificate is accepted (never the
+    /// image's CA). To rotate, list the old and new CA together, then adopt again or push.
+    #[serde(rename = "sshUserCAs", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_user_c_as: Option<Vec<String>>,
+    /// root's authorized_keys: ssh-ed25519, ecdsa-sha2-nistp256, or ssh-rsa of 3072 bits or more.
+    /// [] or absent: none. None may be one of the CAs.
+    #[serde(rename = "fleetKeys", default, skip_serializing_if = "Option::is_none")]
+    pub fleet_keys: Option<Vec<String>>,
+    /// base64 DER of an X.509 CA the console certificates must chain to (as openssl verify
+    /// -partial_chain). Absent: the console certificate is not pinned to a CA.
+    #[serde(rename = "consoleCa", default, skip_serializing_if = "Option::is_none")]
+    pub console_ca: Option<String>,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Modem {
@@ -1043,7 +2019,7 @@ pub struct Power {
     /// What it runs on: mains, lost (the input is out and only its stored charge holds it up) or
     /// battery.
     pub input: PowerInput,
-    /// Seconds since the input failed
+    /// Seconds since the input failed, while it is out.
     #[serde(rename = "lostAgo", default, skip_serializing_if = "Option::is_none")]
     pub lost_ago: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1522,6 +2498,21 @@ pub struct ResponseResult {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RestartResult {
+    #[serde(rename = "exitStatus", default)]
+    pub exit_status: Option<i64>,
+    pub output: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SessionKey {
+    #[serde(rename = "keyId")]
+    pub key_id: String,
+    #[serde(rename = "publicKey")]
+    pub public_key: SshPublicKeyLine,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SimSlot {
     pub slot: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1530,6 +2521,144 @@ pub struct SimSlot {
     pub iccid: Option<Iccid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
+}
+
+/// A LAN address or range (private, /16 or narrower for IPv4, /48 for IPv6) and optionally the
+/// ports allowed on it. A bare string is an address or range with every port.
+pub type SocksAllowEntry = Value;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SocksClosed {
+    pub closed: Value,
+    /// Connections the end closed.
+    pub connections: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SocksGrant {
+    #[serde(rename = "grantId")]
+    pub grant_id: String,
+    /// The SOCKS5 username (RFC 1929); the grant id.
+    pub username: String,
+    /// The SOCKS5 password. Shown once; works for this site's grant alone.
+    pub password: String,
+    /// SOCKS_ADVERTISE_HOST, when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub port: LinkPort,
+    /// Unix seconds.
+    #[serde(rename = "expiresAt")]
+    pub expires_at: i64,
+    #[serde(rename = "maxConnections")]
+    pub max_connections: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SocksOpen {
+    #[serde(rename = "mgmtHost")]
+    pub mgmt_host: IpAddress,
+    #[serde(rename = "mgmtSshPort", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ssh_port: Option<LinkPort>,
+    /// The web UI's port. Unset, the model's default.
+    #[serde(rename = "mgmtUiPort", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_port: Option<LinkPort>,
+    #[serde(rename = "mgmtUiScheme", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_scheme: Option<SocksOpenMgmtUiScheme>,
+    /// The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it;
+    /// CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified.
+    #[serde(rename = "mgmtUiVerify", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_verify: Option<String>,
+    /// A key of the models catalog; selects the status and restart commands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(rename = "sshUser", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_user: Option<String>,
+    /// The host key the gateway reported for itself. Unset, the known_hosts file.
+    #[serde(rename = "sshHostKey", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_host_key: Option<SshPublicKeyLine>,
+    /// A key from POST /ssh/keys.
+    #[serde(rename = "sshKeyId", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_key_id: Option<String>,
+    /// An OpenSSH certificate for that key, signed by a CA the gateway trusts.
+    #[serde(rename = "sshCertificate", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_certificate: Option<String>,
+    /// false never offers the fleet key to this gateway.
+    #[serde(rename = "fleetKey", default, skip_serializing_if = "Option::is_none")]
+    pub fleet_key: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential: Option<SocksOpenCredential>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audit: Option<AuditContext>,
+    /// What connections may reach: the site's scanned LAN, or the devices explicitly allowed.
+    /// Nothing else, however the client asks.
+    pub allow: Vec<SocksAllowEntry>,
+    #[serde(rename = "ttlSeconds", default, skip_serializing_if = "Option::is_none")]
+    pub ttl_seconds: Option<i64>,
+    #[serde(rename = "maxConnections", default, skip_serializing_if = "Option::is_none")]
+    pub max_connections: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SocksOpenCredential {
+    pub kind: SocksOpenCredentialKind,
+    /// Unset, the stored credential's. No ':' for basic and digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    /// A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at
+    /// most.
+    pub grant: Secret,
+    /// A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<String>,
+    /// A declarative recipe inline (wg-gateway-link docs/recipes.md).
+    #[serde(rename = "recipeDocument", default, skip_serializing_if = "Option::is_none")]
+    pub recipe_document: Option<LoginRecipe>,
+    /// The plain form login, when no recipe is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<SocksOpenCredentialForm>,
+}
+
+/// The plain form login, when no recipe is named.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SocksOpenCredentialForm {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(rename = "usernameField", default, skip_serializing_if = "Option::is_none")]
+    pub username_field: Option<String>,
+    #[serde(rename = "passwordField", default, skip_serializing_if = "Option::is_none")]
+    pub password_field: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SocksOpenCredentialKind {
+    #[serde(rename = "ssh-key")]
+    #[default]
+    SshKey,
+    #[serde(rename = "ssh-password")]
+    SshPassword,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SocksOpenMgmtUiScheme {
+    #[serde(rename = "http")]
+    #[default]
+    Http,
+    #[serde(rename = "https")]
+    Https,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SpeedResult {
+    #[serde(rename = "downloadMbps")]
+    pub download_mbps: f64,
+    #[serde(rename = "uploadMbps")]
+    pub upload_mbps: f64,
+    #[serde(rename = "pingMs")]
+    pub ping_ms: f64,
+    #[serde(rename = "bytesReceived")]
+    pub bytes_received: i64,
+    #[serde(rename = "bytesSent")]
+    pub bytes_sent: i64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1583,6 +2712,57 @@ pub enum SpeedTestVia {
     #[serde(rename = "wifi")]
     Wifi,
 }
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SpeedtestRequest {
+    #[serde(rename = "mgmtHost")]
+    pub mgmt_host: IpAddress,
+    #[serde(rename = "mgmtSshPort", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ssh_port: Option<LinkPort>,
+    /// The web UI's port. Unset, the model's default.
+    #[serde(rename = "mgmtUiPort")]
+    pub mgmt_ui_port: LinkPort,
+    #[serde(rename = "mgmtUiScheme", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_scheme: Option<SpeedtestRequestMgmtUiScheme>,
+    /// The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it;
+    /// CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified.
+    #[serde(rename = "mgmtUiVerify", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_verify: Option<String>,
+    /// A key of the models catalog; selects the status and restart commands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(rename = "sshUser", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_user: Option<String>,
+    /// The host key the gateway reported for itself. Unset, the known_hosts file.
+    #[serde(rename = "sshHostKey", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_host_key: Option<SshPublicKeyLine>,
+    /// A key from POST /ssh/keys.
+    #[serde(rename = "sshKeyId", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_key_id: Option<String>,
+    /// An OpenSSH certificate for that key, signed by a CA the gateway trusts.
+    #[serde(rename = "sshCertificate", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_certificate: Option<String>,
+    /// false never offers the fleet key to this gateway.
+    #[serde(rename = "fleetKey", default, skip_serializing_if = "Option::is_none")]
+    pub fleet_key: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SpeedtestRequestMgmtUiScheme {
+    #[serde(rename = "http")]
+    #[default]
+    Http,
+    #[serde(rename = "https")]
+    Https,
+}
+
+/// `<type> <base64>`, as in an authorized_keys line, without options or comment.
+pub type SshPublicKey = String;
+
+/// `<type> <base64>`, the key half of a known_hosts line.
+pub type SshPublicKeyLine = String;
 
 /// Retained on the state topic: the `all` operation's answer, at connect and when a radio is
 /// plugged in or pulled out.
@@ -1656,6 +2836,39 @@ pub struct Status {
     pub uptime: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adopted: Option<String>,
+}
+
+/// What a product writes to OpenBao (KV v2) for gateway-link to read with a grant. The path comes
+/// from gateway-link's configuration, templated on the grant's tenant and credential.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct StoredCredential {
+    pub kind: StoredCredentialKind,
+    /// No ':' for basic and digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    /// The password, or for ssh-key the private key (OpenSSH or PEM; Ed25519, ECDSA or RSA). At
+    /// most 16 KiB; no NUL; no line breaks for ssh-password and telnet.
+    pub secret: Secret,
+    /// The login recipe to use when the request names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum StoredCredentialKind {
+    #[serde(rename = "basic")]
+    #[default]
+    Basic,
+    #[serde(rename = "digest")]
+    Digest,
+    #[serde(rename = "form")]
+    Form,
+    #[serde(rename = "ssh-password")]
+    SshPassword,
+    #[serde(rename = "ssh-key")]
+    SshKey,
+    #[serde(rename = "telnet")]
+    Telnet,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1740,7 +2953,7 @@ pub struct System {
     /// Its Wi-Fi radios' bands, such as 2g,5g.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wifi_bands: Option<String>,
-    /// What its add-ons can do for a codec
+    /// What its add-ons can do for a codec, comma separated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<String>,
 }
@@ -1828,6 +3041,20 @@ pub struct Tunnel {
     pub hub_address: Ipv4,
 }
 
+/// The gate's first control frame on a tunnel socket (ssh -J, ssh -W). `host` is a name as the
+/// person typed it, never an address the gate resolved; what it reaches is the decision service's
+/// to decide.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TunnelOpen {
+    pub tunnel: TunnelOpenTunnel,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TunnelOpenTunnel {
+    pub host: String,
+    pub port: i64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TunnelTest {
     #[serde(rename = "claimId")]
@@ -1835,6 +3062,185 @@ pub struct TunnelTest {
     pub secret: ClaimSecret,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UiSessionClosed {
+    pub closed: Value,
+    /// Whether the device's own logout ran and was answered.
+    #[serde(rename = "signedOut")]
+    pub signed_out: bool,
+}
+
+/// The audit events that follow a device web UI session after its credential.use.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UiSessionEvent {
+    pub event: UiSessionEventEvent,
+    /// The grant's sub.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tenant: Option<String>,
+    pub at: String,
+    #[serde(rename = "gatewayId")]
+    pub gateway_id: LinkGatewayId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    pub session: String,
+    /// On session.close; ended, the product session (the grant's sid) ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<UiSessionEventReason>,
+    /// On session.close, whether the device's own logout ran and was answered.
+    #[serde(rename = "signedOut", default, skip_serializing_if = "Option::is_none")]
+    pub signed_out: Option<bool>,
+    /// On session.open, for basic and digest: the session holds the device credential, sealed, and
+    /// lives at most SESSION_SEALED_TTL_SECONDS (900 by default).
+    #[serde(rename = "sealedCredential", default, skip_serializing_if = "Option::is_none")]
+    pub sealed_credential: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<AuditContext>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UiSessionEventEvent {
+    #[serde(rename = "session.open")]
+    #[default]
+    SessionOpen,
+    #[serde(rename = "session.close")]
+    SessionClose,
+}
+
+/// On session.close; ended, the product session (the grant's sid) ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UiSessionEventReason {
+    #[serde(rename = "closed")]
+    #[default]
+    Closed,
+    #[serde(rename = "idle")]
+    Idle,
+    #[serde(rename = "ended")]
+    Ended,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UiSessionOpen {
+    #[serde(rename = "mgmtHost")]
+    pub mgmt_host: IpAddress,
+    #[serde(rename = "mgmtSshPort", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ssh_port: Option<LinkPort>,
+    /// The web UI's port. Unset, the model's default.
+    #[serde(rename = "mgmtUiPort", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_port: Option<LinkPort>,
+    #[serde(rename = "mgmtUiScheme", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_scheme: Option<UiSessionOpenMgmtUiScheme>,
+    /// The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it;
+    /// CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified.
+    #[serde(rename = "mgmtUiVerify", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_verify: Option<String>,
+    /// A key of the models catalog; selects the status and restart commands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(rename = "sshUser", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_user: Option<String>,
+    /// The host key the gateway reported for itself. Unset, the known_hosts file.
+    #[serde(rename = "sshHostKey", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_host_key: Option<SshPublicKeyLine>,
+    /// A key from POST /ssh/keys.
+    #[serde(rename = "sshKeyId", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_key_id: Option<String>,
+    /// An OpenSSH certificate for that key, signed by a CA the gateway trusts.
+    #[serde(rename = "sshCertificate", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_certificate: Option<String>,
+    /// false never offers the fleet key to this gateway.
+    #[serde(rename = "fleetKey", default, skip_serializing_if = "Option::is_none")]
+    pub fleet_key: Option<bool>,
+    pub credential: UiSessionOpenCredential,
+    /// The LAN device this session opens, as the grant's device names it (`<gatewayId>/<label>`);
+    /// left out, the gateway itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audit: Option<AuditContext>,
+    #[serde(rename = "idleSeconds", default, skip_serializing_if = "Option::is_none")]
+    pub idle_seconds: Option<i64>,
+    #[serde(rename = "ttlSeconds", default, skip_serializing_if = "Option::is_none")]
+    pub ttl_seconds: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UiSessionOpenCredential {
+    pub kind: UiSessionOpenCredentialKind,
+    /// Unset, the stored credential's. No ':' for basic and digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    /// A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at
+    /// most.
+    pub grant: Secret,
+    /// A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<String>,
+    /// A declarative recipe inline (wg-gateway-link docs/recipes.md).
+    #[serde(rename = "recipeDocument", default, skip_serializing_if = "Option::is_none")]
+    pub recipe_document: Option<LoginRecipe>,
+    /// The plain form login, when no recipe is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<UiSessionOpenCredentialForm>,
+}
+
+/// The plain form login, when no recipe is named.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UiSessionOpenCredentialForm {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(rename = "usernameField", default, skip_serializing_if = "Option::is_none")]
+    pub username_field: Option<String>,
+    #[serde(rename = "passwordField", default, skip_serializing_if = "Option::is_none")]
+    pub password_field: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UiSessionOpenCredentialKind {
+    #[serde(rename = "basic")]
+    #[default]
+    Basic,
+    #[serde(rename = "digest")]
+    Digest,
+    #[serde(rename = "form")]
+    Form,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UiSessionOpenMgmtUiScheme {
+    #[serde(rename = "http")]
+    #[default]
+    Http,
+    #[serde(rename = "https")]
+    Https,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UiSessionOpened {
+    /// gateway-link's own session id. Give it to the browser as the cookie, or send it as
+    /// X-Gateway-Session. It is the only thing of the sign-in that leaves this service.
+    #[serde(rename = "sessionId")]
+    pub session_id: String,
+    pub cookie: UiSessionOpenedCookie,
+    /// A Set-Cookie value for the browser, HttpOnly and Secure.
+    #[serde(rename = "setCookie")]
+    pub set_cookie: String,
+    #[serde(rename = "idleSeconds")]
+    pub idle_seconds: i64,
+    /// Unix seconds.
+    #[serde(rename = "expiresAt")]
+    pub expires_at: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UiSessionOpenedCookie {
+    pub name: String,
+    pub value: String,
 }
 
 /// Seconds since 1970 on the gateway's clock.
@@ -1957,7 +3363,7 @@ pub struct WifiNetwork {
     pub security: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden: Option<bool>,
-    /// The passphrase
+    /// The passphrase, for a PSK network.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

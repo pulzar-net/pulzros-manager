@@ -14,7 +14,11 @@ AddonState = Literal['installed', 'downloading', 'installing', 'removing', 'reve
 
 AddressingMode = Literal['dhcp', 'static']
 
+AuditContext = dict[str, Any]
+
 BatteryState = Literal['starting', 'ok', 'absent', 'unanswered', 'error']
+
+ChannelOpenOpenKind = Literal['shell', 'exec', 'sftp']
 
 ClaimId = str
 
@@ -24,17 +28,39 @@ ClaimState = Literal['pending', 'adopted', 'collected']
 
 Commitment = str
 
+ConnectionState = Literal['pending', 'approved', 'refused', 'expired', 'closed']
+
+CredentialGrantUse = Literal['web', 'shell', 'rotate']
+
+CredentialKind = Literal['basic', 'digest', 'form', 'ssh-password', 'ssh-key', 'telnet']
+
+CredentialUseKind = Literal['basic', 'digest', 'form', 'ssh-password', 'ssh-key', 'telnet']
+
+CredentialUseResult = Literal['ok', 'refused', 'error']
+
+CredentialUseUse = Literal['web', 'shell', 'rotate']
+
+CredentialedCredentialKind = Literal['ssh-key', 'ssh-password']
+
+CredentialedMgmtUiScheme = Literal['http', 'https']
+
 Device = str
 
 DnsUpstreamMode = Literal['auto', 'custom']
 
 Eui = str
 
+ExecRequestCredentialKind = Literal['ssh-key', 'ssh-password']
+
+ExecRequestMgmtUiScheme = Literal['http', 'https']
+
 FactsConsoleScheme = Literal['http', 'https']
 
 FactsModemKind = Literal['qmi', 'mbim', 'at', 'hilink', 'tether', '']
 
 FactsTunnelVia = Literal['wired', 'wifi', 'cellular', 'none']
+
+GatewayListResultItemOpens = Literal['shell', 'tui']
 
 Iccid = str
 
@@ -52,9 +78,25 @@ LanLinksItemDuplex = Literal['full', 'half']
 
 LanTunnelReach = Literal['none', 'lan', 'devices']
 
+LinkGatewayId = str
+
+LinkHealthSessionStore = Literal['shared', 'process']
+
+LinkPort = int
+
+LinkTargetMgmtUiScheme = Literal['http', 'https']
+
 LockFactsBlockedItemKind = Literal['usb', 'ethernet', 'sim']
 
 LockFactsSimState = Literal['unpinned', 'absent', 'ok', 'mismatch']
+
+LoginRecipeKind = Literal['form', 'basic', 'digest', 'telnet']
+
+LoginRequestMethod = Literal['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+
+LoginStepExtractValueFrom = Literal['body', 'json', 'header', 'cookie']
+
+LoginStepMethod = Literal['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 
 Mac = str
 
@@ -98,9 +140,23 @@ RakPowerWatchdogState = Literal['starting', 'fed', 'failing', 'absent']
 
 RebootCause = Literal['asked', 'install', 'health', 'recovery', 'power', 'watchdog', 'unknown']
 
+SocksAllowEntry = Any
+
+SocksOpenCredentialKind = Literal['ssh-key', 'ssh-password']
+
+SocksOpenMgmtUiScheme = Literal['http', 'https']
+
 SpeedTestTest = Literal['direct', 'tunnel']
 
 SpeedTestVia = Literal['wired', 'wifi']
+
+SpeedtestRequestMgmtUiScheme = Literal['http', 'https']
+
+SshPublicKey = str
+
+SshPublicKeyLine = str
+
+StoredCredentialKind = Literal['basic', 'digest', 'form', 'ssh-password', 'ssh-key', 'telnet']
 
 SyslogLinesItemL = Literal['emerg', 'alert', 'crit', 'err', 'warning', 'notice', 'info', 'debug']
 
@@ -109,6 +165,14 @@ SystemBluetooth = Literal['on', 'off']
 ThreadAgent = Literal['running', 'stopped']
 
 ThreadRole = Literal['disabled', 'detached', 'child', 'router', 'leader']
+
+UiSessionEventEvent = Literal['session.open', 'session.close']
+
+UiSessionEventReason = Literal['closed', 'idle', 'ended']
+
+UiSessionOpenCredentialKind = Literal['basic', 'digest', 'form']
+
+UiSessionOpenMgmtUiScheme = Literal['http', 'https']
 
 UnixTime = int
 
@@ -205,6 +269,29 @@ class Bundle(TypedDict):
     org: NotRequired[str | None]
     recoveryPublicKey: str
     mqtt: MqttLogin
+    manager: NotRequired[ManagerSettings]
+
+
+class ChannelOpen(TypedDict):
+    """The gate's first control frame on a channel socket. Check again that this connection may open `gateway`: the gate only passes on what the person chose."""
+    open: ChannelOpenOpen
+    gateway: str
+
+
+class ChannelOpenOpen(TypedDict):
+    kind: ChannelOpenOpenKind
+    command: NotRequired[str]
+    pty: NotRequired[ChannelOpenOpenPty | None]
+
+
+class ChannelOpenOpenPty(TypedDict):
+    term: str
+    cols: int
+    rows: int
+
+
+class Close(TypedDict):
+    reason: NotRequired[str]
 
 
 class Collected(TypedDict):
@@ -213,10 +300,135 @@ class Collected(TypedDict):
     error: str
 
 
+class CommandStatus(TypedDict):
+    gatewayId: str
+    model: str
+    exitStatus: int | None
+    output: str
+
+
+class Connection(TypedDict):
+    """The answer to a login."""
+    connection: str
+    state: ConnectionState
+    user: NotRequired[str]
+    gateway: NotRequired[GateGateway]
+    interval: NotRequired[int]
+    approval: NotRequired[ConnectionApproval]
+    notice: NotRequired[ConnectionNotice]
+
+
+class ConnectionApproval(TypedDict):
+    """For pending only. Single-use, bound to this connection, behind a sign-in."""
+    url: str
+    expiresIn: NotRequired[int]
+
+
+class ConnectionNotice(TypedDict):
+    """Printed when the name matched nothing; with reason ambiguous, shown above the gateway list."""
+    message: NotRequired[str]
+    reason: NotRequired[str]
+
+
+class ConnectionStatus(TypedDict):
+    """Asked every interval while a login waits, and every RECHECK_SECONDS for as long as it lasts. refused, expired and closed end the connection: a removed key, a revoked approval or a person no longer allowed in is cut off within RECHECK_SECONDS."""
+    state: ConnectionState
+    reason: NotRequired[str | None]
+
+
 class ConsoleSignin(TypedDict):
     claimId: ClaimId
     secret: ClaimSecret
     code: NotRequired[str]
+
+
+class Credential(TypedDict):
+    """How to sign in to one device, for the request that carries it. The secret is not in it: `grant` lets gateway-link read the stored credential from OpenBao for this one use, then drop it. Never logged, stored or returned. Each use is an audit event naming the grant's person. (gateway-link also takes an inline `secret` instead of the grant where CREDENTIAL_INLINE_SECRETS=1, for a deployment without OpenBao. It is off by default, and a manager never sends one.)"""
+    kind: CredentialKind
+    username: NotRequired[str]
+    grant: str
+    recipe: NotRequired[str]
+    recipeDocument: NotRequired[LoginRecipe]
+    form: NotRequired[CredentialForm]
+
+
+class CredentialForm(TypedDict):
+    """The plain form login, when no recipe is named."""
+    path: NotRequired[str]
+    usernameField: NotRequired[str]
+    passwordField: NotRequired[str]
+
+
+class CredentialGrant(TypedDict):
+    """The claims of a grant: a product's word that this person may use this stored credential on this device, now, for this. The product (a console, a dealer portal) signs it once it has decided, with a key its issuer publishes (JWKS); gateway-link sends it to OpenBao's JWT auth method, whose role checks the issuer's signature, the audience, the expiry and `use`, and whose policy, templated on `tenant` and `credential`, reads that one secret (KV v2) and nothing else. The role's user_claim is `jti`, not `sub`: OpenBao evaluates a templated policy against the alias's current metadata, so an alias per person would let one grant's login re-scope another's live token. The person comes in through claim_mappings (sub as person). gateway-link also refuses a grant whose `device` is not the call's gateway (or the forward's LAN device), whose `jti` it has redeemed before, whose life is over two minutes, or whose tenant or credential does not match its pattern. Header: alg EdDSA, ES256 or RS256, with a kid."""
+    iss: str
+    aud: Any
+    sub: str
+    iat: int
+    nbf: NotRequired[int]
+    exp: int
+    jti: str
+    tenant: str
+    credential: str
+    device: str
+    sid: str
+    use: CredentialGrantUse
+
+
+class CredentialUse(TypedDict):
+    """The audit event for one use of a credential: a JSON log line, and a POST to the audit webhook where one is configured (signed with HMAC-SHA256 of the body in X-Audit-Signature). It never carries the secret, a cookie or a session id; a session is named by a short digest of its id, enough to tie its events together."""
+    event: str
+    person: str
+    issuer: NotRequired[str]
+    tenant: str
+    credential: str
+    device: NotRequired[str]
+    use: NotRequired[CredentialUseUse]
+    grant: str
+    sid: NotRequired[str]
+    at: str
+    kind: CredentialUseKind
+    purpose: str
+    result: CredentialUseResult
+    gatewayId: LinkGatewayId
+    caller: NotRequired[str]
+    target: NotRequired[str]
+    recipe: NotRequired[str]
+    session: NotRequired[str]
+    detail: NotRequired[str]
+    context: NotRequired[AuditContext]
+
+
+class Credentialed(TypedDict):
+    mgmtHost: IpAddress
+    mgmtSshPort: NotRequired[LinkPort]
+    mgmtUiPort: NotRequired[LinkPort]
+    mgmtUiScheme: NotRequired[CredentialedMgmtUiScheme]
+    mgmtUiVerify: NotRequired[str]
+    model: NotRequired[str]
+    sshUser: NotRequired[str]
+    sshHostKey: NotRequired[SshPublicKeyLine]
+    sshKeyId: NotRequired[str]
+    sshCertificate: NotRequired[str]
+    fleetKey: NotRequired[bool]
+    credential: NotRequired[CredentialedCredential]
+    audit: NotRequired[AuditContext]
+
+
+class CredentialedCredential(TypedDict):
+    kind: CredentialedCredentialKind
+    username: NotRequired[str]
+    grant: str
+    recipe: NotRequired[str]
+    recipeDocument: NotRequired[LoginRecipe]
+    form: NotRequired[CredentialedCredentialForm]
+
+
+class CredentialedCredentialForm(TypedDict):
+    """The plain form login, when no recipe is named."""
+    path: NotRequired[str]
+    usernameField: NotRequired[str]
+    passwordField: NotRequired[str]
 
 
 class Dns(TypedDict):
@@ -249,6 +461,49 @@ class Enroll(TypedDict):
 
 class Error(TypedDict):
     error: str
+
+
+class ExecRequest(TypedDict):
+    mgmtHost: IpAddress
+    mgmtSshPort: NotRequired[LinkPort]
+    mgmtUiPort: NotRequired[LinkPort]
+    mgmtUiScheme: NotRequired[ExecRequestMgmtUiScheme]
+    mgmtUiVerify: NotRequired[str]
+    model: NotRequired[str]
+    sshUser: NotRequired[str]
+    sshHostKey: NotRequired[SshPublicKeyLine]
+    sshKeyId: NotRequired[str]
+    sshCertificate: NotRequired[str]
+    fleetKey: NotRequired[bool]
+    credential: NotRequired[ExecRequestCredential]
+    audit: NotRequired[AuditContext]
+    command: str
+    stdin: NotRequired[str]
+    timeout: NotRequired[float]
+
+
+class ExecRequestCredential(TypedDict):
+    kind: ExecRequestCredentialKind
+    username: NotRequired[str]
+    grant: str
+    recipe: NotRequired[str]
+    recipeDocument: NotRequired[LoginRecipe]
+    form: NotRequired[ExecRequestCredentialForm]
+
+
+class ExecRequestCredentialForm(TypedDict):
+    """The plain form login, when no recipe is named."""
+    path: NotRequired[str]
+    usernameField: NotRequired[str]
+    passwordField: NotRequired[str]
+
+
+class ExecResult(TypedDict):
+    exitStatus: int | None
+    timedOut: bool
+    truncated: bool
+    stdout: str
+    stderr: str
 
 
 class Facts(TypedDict):
@@ -303,6 +558,83 @@ class FactsWiredRoutersItem(TypedDict):
     mac: NotRequired[Mac]
 
 
+class GateError(TypedDict):
+    """A refusal. `error` is printed on the person's terminal, so it is written for them."""
+    error: str
+    reason: NotRequired[str]
+
+
+class GateGateway(TypedDict):
+    """A gateway, by the decision service's id. `eui` is read as `id` when `id` is absent; null is read as absent."""
+    id: NotRequired[str | None]
+    eui: NotRequired[str | None]
+    name: NotRequired[str | None]
+
+
+class GatewayList(TypedDict):
+    """The gateways this person may open, for a terminal login whose user name named none."""
+    result: list[GatewayListResultItem]
+    withoutCertificates: NotRequired[int]
+
+
+class GatewayListResultItem(TypedDict):
+    """`eui` is read as `id` when `id` is absent; null is read as absent."""
+    id: NotRequired[str]
+    eui: NotRequired[str]
+    name: NotRequired[str | None]
+    org: NotRequired[str | None]
+    seen: NotRequired[str | None]
+    opens: NotRequired[GatewayListResultItemOpens]
+
+
+class HostKey(TypedDict):
+    hostKey: SshPublicKeyLine
+
+
+class HubPeer(TypedDict):
+    """A gateway (no `reach`) or a person's device (`reach`: the gateway addresses it may open connections to, and nothing else)."""
+    publicKey: WireguardKey
+    address: Ipv4
+    reach: NotRequired[list[Ipv4]]
+
+
+class HubPeerKeys(TypedDict):
+    keys: list[WireguardKey]
+
+
+class HubPeerSet(TypedDict):
+    version: str
+    peers: list[HubPeer]
+
+
+class HubPeerSetApplied(TypedDict):
+    version: str
+    peers: int
+
+
+class HubPeerState(TypedDict):
+    endpoint: NotRequired[str | None]
+    latestHandshake: NotRequired[int]
+    rx: NotRequired[int]
+    tx: NotRequired[int]
+
+
+class HubStatus(TypedDict):
+    version: NotRequired[str | None]
+    publicKey: WireguardKey
+    peers: dict[str, HubPeerState]
+
+
+class KeyCheck(TypedDict):
+    """Before the client signs anything, whether this key is worth asking for a signature."""
+    publicKey: str
+
+
+class KeyKnown(TypedDict):
+    """Yes or no, and nothing more: the caller is not authenticated yet, and this is how a scanner would learn which keys are known."""
+    known: bool
+
+
 class Lan(TypedDict):
     """The LAN: its address, ports and links, each client with its lease, policy and traffic per uplink, what is exposed and forwarded, and the tunnels it dials out to a customer's own servers. Public keys only."""
     configured: bool
@@ -350,6 +682,17 @@ class LanExposedItem(TypedDict):
     enabled: NotRequired[bool]
 
 
+class LanForward(TypedDict):
+    """A client on the gateway's LAN, through the forward the gateway opened."""
+    target: LanForwardTarget
+    port: LinkPort
+    label: NotRequired[str]
+
+
+class LanForwardTarget(TypedDict):
+    mgmtHost: IpAddress
+
+
 class LanForwardsItem(TypedDict):
     port: NotRequired[int]
     ip: NotRequired[IpAddress]
@@ -378,6 +721,39 @@ class LanTunnel(TypedDict):
     up: NotRequired[bool]
     rxBytes: NotRequired[int]
     txBytes: NotRequired[int]
+
+
+class LinkHealth(TypedDict):
+    status: str
+    models: list[str]
+    sshKeyConfigured: bool
+    network: str
+    cidrs: list[str]
+    hub: bool
+    tunnelUp: NotRequired[bool | None]
+    sessionStore: LinkHealthSessionStore
+    plugins: list[str]
+    socks: NotRequired[LinkHealthSocks]
+
+
+class LinkHealthSocks(TypedDict):
+    enabled: bool
+    port: NotRequired[int | None]
+    grants: NotRequired[int]
+
+
+class LinkTarget(TypedDict):
+    mgmtHost: IpAddress
+    mgmtSshPort: NotRequired[LinkPort]
+    mgmtUiPort: NotRequired[LinkPort]
+    mgmtUiScheme: NotRequired[LinkTargetMgmtUiScheme]
+    mgmtUiVerify: NotRequired[str]
+    model: NotRequired[str]
+    sshUser: NotRequired[str]
+    sshHostKey: NotRequired[SshPublicKeyLine]
+    sshKeyId: NotRequired[str]
+    sshCertificate: NotRequired[str]
+    fleetKey: NotRequired[bool]
 
 
 class LockFacts(TypedDict):
@@ -415,6 +791,80 @@ class LockOnly(TypedDict):
     claimId: ClaimId
     secret: ClaimSecret
     lock: LockFacts
+
+
+class Login(TypedDict):
+    """A login with its proof. Check it yourself (RFC 4252 section 7): the request's user is `username`, its service ssh-connection, its method publickey and its signed flag true; its algorithm one accepted (never ssh-rsa, which is SHA-1, nor DSA) and the signature's the same; its key blob `publicKey`'s; the signature verifies with that key over string(sessionId) || request, as pulzros-manager's ssh_keys.verify_userauth and ssh-gate's ssh_gate.proof.verify_userauth do. Record sessionId and refuse one seen before."""
+    publicKey: SshPublicKey
+    username: str
+    sessionId: str
+    request: str
+    signature: str
+    clientIp: NotRequired[str]
+    clientVersion: NotRequired[str | None]
+
+
+class LoginRecipe(TypedDict):
+    """A declarative login recipe. wg-gateway-link docs/recipes.md is the reference."""
+    recipe: Any
+    kind: NotRequired[LoginRecipeKind]
+    steps: NotRequired[list[LoginStep]]
+    inject: NotRequired[LoginRecipeInject]
+    logout: NotRequired[LoginRequest]
+    probe: NotRequired[str]
+    idleSeconds: NotRequired[int]
+    telnet: NotRequired[LoginRecipeTelnet]
+
+
+class LoginRecipeInject(TypedDict):
+    headers: NotRequired[dict[str, str]]
+
+
+class LoginRecipeTelnet(TypedDict):
+    usernamePrompt: NotRequired[str]
+    passwordPrompt: NotRequired[str]
+
+
+class LoginRequest(TypedDict):
+    method: NotRequired[LoginRequestMethod]
+    path: str
+    query: NotRequired[dict[str, Any]]
+    headers: NotRequired[dict[str, str]]
+    form: NotRequired[dict[str, str]]
+    json: NotRequired[Any]
+    body: NotRequired[str]
+
+
+class LoginStep(TypedDict):
+    method: NotRequired[LoginStepMethod]
+    path: str
+    query: NotRequired[dict[str, Any]]
+    headers: NotRequired[dict[str, str]]
+    form: NotRequired[dict[str, str]]
+    json: NotRequired[Any]
+    body: NotRequired[str]
+    extract: NotRequired[dict[str, LoginStepExtractValue]]
+    expect: NotRequired[LoginStepExpect]
+
+
+class LoginStepExpect(TypedDict):
+    status: NotRequired[list[int]]
+    cookie: NotRequired[str]
+    newCookie: NotRequired[bool]
+    bodyHas: NotRequired[str]
+    bodyNot: NotRequired[str]
+    locationNot: NotRequired[str]
+
+
+LoginStepExtractValue = TypedDict('LoginStepExtractValue', {'from': 'LoginStepExtractValueFrom', 'regex': 'NotRequired[str]', 'pointer': 'NotRequired[str]', 'name': 'NotRequired[str]'})
+
+
+class ManagerSettings(TypedDict):
+    """The manager a gateway answers to, when it is not the one its image names. Sent in the bundle, the offline bundle and the adopt answer; also what a manager gives out for a local admin to paste before the claim (the console's Use Another Manager, or pulzr-claim manager set), and what a first-boot seed carries. Its lists replace the image's CA, fleet keys and recovery key, never merged with them: from then on only this manager's certificates, keys and recoveryPublicKey open the gateway. A bundle without it keeps what was stored; one with it replaces it whole. One bad field refuses the whole adoption and nothing is written. A factory reset forgets it."""
+    url: str
+    sshUserCAs: NotRequired[list[str]]
+    fleetKeys: NotRequired[list[str]]
+    consoleCa: NotRequired[str]
 
 
 class Modem(TypedDict):
@@ -682,11 +1132,79 @@ class ResponseResult(TypedDict):
     error: NotRequired[str]
 
 
+class RestartResult(TypedDict):
+    exitStatus: int | None
+    output: str
+
+
+class SessionKey(TypedDict):
+    keyId: str
+    publicKey: SshPublicKeyLine
+
+
 class SimSlot(TypedDict):
     slot: int
     present: NotRequired[bool]
     iccid: NotRequired[Iccid | None]
     active: NotRequired[bool]
+
+
+class SocksClosed(TypedDict):
+    closed: Any
+    connections: int
+
+
+class SocksGrant(TypedDict):
+    grantId: str
+    username: str
+    password: str
+    host: NotRequired[str]
+    port: LinkPort
+    expiresAt: int
+    maxConnections: int
+
+
+class SocksOpen(TypedDict):
+    mgmtHost: IpAddress
+    mgmtSshPort: NotRequired[LinkPort]
+    mgmtUiPort: NotRequired[LinkPort]
+    mgmtUiScheme: NotRequired[SocksOpenMgmtUiScheme]
+    mgmtUiVerify: NotRequired[str]
+    model: NotRequired[str]
+    sshUser: NotRequired[str]
+    sshHostKey: NotRequired[SshPublicKeyLine]
+    sshKeyId: NotRequired[str]
+    sshCertificate: NotRequired[str]
+    fleetKey: NotRequired[bool]
+    credential: NotRequired[SocksOpenCredential]
+    audit: NotRequired[AuditContext]
+    allow: list[SocksAllowEntry]
+    ttlSeconds: NotRequired[int]
+    maxConnections: NotRequired[int]
+
+
+class SocksOpenCredential(TypedDict):
+    kind: SocksOpenCredentialKind
+    username: NotRequired[str]
+    grant: str
+    recipe: NotRequired[str]
+    recipeDocument: NotRequired[LoginRecipe]
+    form: NotRequired[SocksOpenCredentialForm]
+
+
+class SocksOpenCredentialForm(TypedDict):
+    """The plain form login, when no recipe is named."""
+    path: NotRequired[str]
+    usernameField: NotRequired[str]
+    passwordField: NotRequired[str]
+
+
+class SpeedResult(TypedDict):
+    downloadMbps: float
+    uploadMbps: float
+    pingMs: float
+    bytesReceived: int
+    bytesSent: int
 
 
 class SpeedTest(TypedDict):
@@ -704,6 +1222,21 @@ class SpeedTest(TypedDict):
     pingMs: NotRequired[float]
     jitterMs: NotRequired[float]
     error: NotRequired[str]
+
+
+class SpeedtestRequest(TypedDict):
+    mgmtHost: IpAddress
+    mgmtSshPort: NotRequired[LinkPort]
+    mgmtUiPort: LinkPort
+    mgmtUiScheme: NotRequired[SpeedtestRequestMgmtUiScheme]
+    mgmtUiVerify: NotRequired[str]
+    model: NotRequired[str]
+    sshUser: NotRequired[str]
+    sshHostKey: NotRequired[SshPublicKeyLine]
+    sshKeyId: NotRequired[str]
+    sshCertificate: NotRequired[str]
+    fleetKey: NotRequired[bool]
+    seconds: NotRequired[int]
 
 
 class State(TypedDict):
@@ -746,6 +1279,14 @@ class Status(TypedDict):
     build: NotRequired[str]
     uptime: NotRequired[int]
     adopted: NotRequired[str]
+
+
+class StoredCredential(TypedDict):
+    """What a product writes to OpenBao (KV v2) for gateway-link to read with a grant. The path comes from gateway-link's configuration, templated on the grant's tenant and credential."""
+    kind: StoredCredentialKind
+    username: NotRequired[str]
+    secret: str
+    recipe: NotRequired[str]
 
 
 class Syslog(TypedDict):
@@ -813,10 +1354,89 @@ class Tunnel(TypedDict):
     hubAddress: Ipv4
 
 
+class TunnelOpen(TypedDict):
+    """The gate's first control frame on a tunnel socket (ssh -J, ssh -W). `host` is a name as the person typed it, never an address the gate resolved; what it reaches is the decision service's to decide."""
+    tunnel: TunnelOpenTunnel
+
+
+class TunnelOpenTunnel(TypedDict):
+    host: str
+    port: int
+
+
 class TunnelTest(TypedDict):
     claimId: ClaimId
     secret: ClaimSecret
     seconds: NotRequired[int]
+
+
+class UiSessionClosed(TypedDict):
+    closed: Any
+    signedOut: bool
+
+
+class UiSessionEvent(TypedDict):
+    """The audit events that follow a device web UI session after its credential.use."""
+    event: UiSessionEventEvent
+    person: NotRequired[str]
+    tenant: NotRequired[str]
+    at: str
+    gatewayId: LinkGatewayId
+    caller: NotRequired[str]
+    target: NotRequired[str]
+    session: str
+    reason: NotRequired[UiSessionEventReason]
+    signedOut: NotRequired[bool]
+    sealedCredential: NotRequired[bool]
+    context: NotRequired[AuditContext]
+
+
+class UiSessionOpen(TypedDict):
+    mgmtHost: IpAddress
+    mgmtSshPort: NotRequired[LinkPort]
+    mgmtUiPort: NotRequired[LinkPort]
+    mgmtUiScheme: NotRequired[UiSessionOpenMgmtUiScheme]
+    mgmtUiVerify: NotRequired[str]
+    model: NotRequired[str]
+    sshUser: NotRequired[str]
+    sshHostKey: NotRequired[SshPublicKeyLine]
+    sshKeyId: NotRequired[str]
+    sshCertificate: NotRequired[str]
+    fleetKey: NotRequired[bool]
+    credential: UiSessionOpenCredential
+    label: NotRequired[str]
+    audit: NotRequired[AuditContext]
+    idleSeconds: NotRequired[int]
+    ttlSeconds: NotRequired[int]
+
+
+class UiSessionOpenCredential(TypedDict):
+    kind: UiSessionOpenCredentialKind
+    username: NotRequired[str]
+    grant: str
+    recipe: NotRequired[str]
+    recipeDocument: NotRequired[LoginRecipe]
+    form: NotRequired[UiSessionOpenCredentialForm]
+
+
+class UiSessionOpenCredentialForm(TypedDict):
+    """The plain form login, when no recipe is named."""
+    path: NotRequired[str]
+    usernameField: NotRequired[str]
+    passwordField: NotRequired[str]
+
+
+class UiSessionOpened(TypedDict):
+    sessionId: str
+    cookie: UiSessionOpenedCookie
+    setCookie: str
+    idleSeconds: int
+    expiresAt: int
+
+
+class UiSessionOpenedCookie(TypedDict):
+    name: str
+    value: str
 
 
 class Uplinks(TypedDict):

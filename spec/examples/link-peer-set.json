@@ -1,0 +1,8 @@
+{
+  "version": "2026-12-28T15:00:00Z#41",
+  "peers": [
+    {"publicKey": "xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=", "address": "100.96.0.2"},
+    {"publicKey": "TrMvSoP4jYQlY6RIzBgbssQqY3vxI2Pi+y71lOWWXX0=", "address": "100.96.128.5",
+     "reach": ["100.96.0.2"]}
+  ]
+}

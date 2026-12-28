@@ -1,0 +1,9 @@
+{
+  "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFh3cGxlLWhvc3Qta2V5LW5vdC1yZWFsLXRoaXM",
+  "username": "north-barn",
+  "sessionId": "q5sAAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0=",
+  "request": "MgAAAAp0ZWNo",
+  "signature": "AAAAC3NzaC1lZDI1NTE5",
+  "clientIp": "203.0.113.7",
+  "clientVersion": "SSH-2.0-OpenSSH_9.6"
+}

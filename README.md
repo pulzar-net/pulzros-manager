@@ -43,7 +43,13 @@ Docs: <https://oss.pulzr.net/pulzros-manager/>
 - **`spec/`**: `manager.yaml` (OpenAPI 3.1), the routes a gateway calls on its
   manager; `mgmt.yaml` (AsyncAPI 3.0), the MQTT management channel;
   `gateway.yaml` (OpenAPI 3.1), the gateway's console API as a manager calls
-  it; and `schemas/`, the JSON Schemas they share.
+  it; `link.yaml` (OpenAPI 3.1), what a manager calls on
+  [wg-gateway-link](https://github.com/pulzar-net/wg-gateway-link) to reach a
+  gateway and the devices behind it, with the write-only credential block and
+  the audit event for each use of one; `gate.yaml` (OpenAPI 3.1), what
+  [ssh-gate](https://github.com/pulzar-net/ssh-gate) asks a manager about
+  every SSH key, login, approval and channel; and `schemas/`, the JSON Schemas
+  they share.
 - **`crates/pulzros-manager`**, the Rust crate: every decision below, and the
   protocol's documents as serde types generated from `spec/schemas/`.
   Features `mqtt` (rumqttc) and `console` (reqwest) add the network wrappers.
