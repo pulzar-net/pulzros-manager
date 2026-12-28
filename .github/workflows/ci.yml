@@ -41,7 +41,7 @@ jobs:
         run: |
           python -m pip install --quiet pyyaml
           python scripts/bundle.py dist/spec
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist
