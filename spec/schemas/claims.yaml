@@ -95,11 +95,12 @@ $defs:
     properties:
       url:
         description: >
-          https only, host[:port][/path], no query or fragment; a trailing /
-          is dropped. The gateway's calls to its manager go here, and its
+          https only, a host name (no user, no IP literal in brackets, no
+          percent escapes), an optional port and a plain path; no query or
+          fragment; a trailing / is dropped. As PulzrOS's manager.sh checks it. The gateway's calls to its manager go here, and its
           device-firmware hosts default to fw.<this host>.
         type: string
-        pattern: '^https://[^/?#\s]+(/[^?#\s]*)?$'
+        pattern: '^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$'
         maxLength: 512
       sshUserCAs:
         description: >
@@ -111,7 +112,7 @@ $defs:
         maxItems: 8
         items:
           type: string
-          pattern: '^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}=?( [^\r\n]*)?$'
+          pattern: '^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}( [^\r\n]*)?$'
       fleetKeys:
         description: >
           root's authorized_keys: ssh-ed25519, ecdsa-sha2-nistp256, or ssh-rsa
