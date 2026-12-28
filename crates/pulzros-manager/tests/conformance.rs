@@ -172,7 +172,8 @@ fn claims() {
 fn mgmt() {
     let doc = load("mgmt");
     for (i, f, a, case) in cases(&doc) {
-        let payload = s(&a["payload"]).as_bytes();
+        // A request case has no payload: it makes one.
+        let payload = opt(&a["payload"]).unwrap_or_default().as_bytes();
         match f {
             "parse_push" => {
                 let got = mgmt::parse_push(s(&a["topic"]), payload)
