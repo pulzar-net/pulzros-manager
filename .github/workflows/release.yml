@@ -5,7 +5,8 @@
 #
 # The tag must equal the workspace version (Cargo.toml), which the Python
 # package takes as its own, and ts/package.json's. Nothing is published
-# unless every wheel builds.
+# unless every wheel builds. A pull request that touches the build runs
+# everything up to publishing, so a tag never meets a wheel that fails.
 #
 # No long-lived tokens where a registry trusts this workflow instead: PyPI in
 # the pypi environment, crates.io in crates-io, npm in npm. A registry only
@@ -16,6 +17,13 @@ name: release
 on:
   push:
     tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Cargo.toml
+      - crates/**
+      - pyproject.toml
+      - ts/package.json
 permissions:
   contents: read
 env:
@@ -28,10 +36,13 @@ jobs:
       - uses: actions/checkout@v7
       - name: The tag is every package's version
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           crate="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
           npm="$(sed -n 's/^  "version": "\(.*\)",/\1/p' ts/package.json)"
+          [ -n "${crate}" ] || { echo "no workspace version in Cargo.toml" >&2; exit 1; }
+          # A pull request has no tag: the packages must still agree.
+          TAG="${TAG:-v${crate}}"
           for v in "${crate}" "${npm}"; do
             [ "${TAG#v}" = "${v}" ] || { echo "tag ${TAG} is not v${v} (Cargo.toml ${crate}, ts/package.json ${npm})" >&2; exit 1; }
           done
@@ -81,6 +92,7 @@ jobs:
 
   pypi:
     needs: [wheels, sdist]
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: pypi
@@ -99,6 +111,7 @@ jobs:
 
   crate:
     needs: [wheels, sdist]
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: crates-io
@@ -126,6 +139,7 @@ jobs:
 
   npm:
     needs: [wheels, sdist]
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: npm
@@ -153,6 +167,7 @@ jobs:
 
   github:
     needs: [pypi, crate, npm]
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
