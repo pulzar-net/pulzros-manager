@@ -35,7 +35,7 @@ fn refused(message: impl Into<String>, status: u16) -> PyErr {
 }
 
 fn parse(text: &str) -> PyResult<Value> {
-    // json.dumps writes NaN, Infinity and lone surrogates; they cross as null.
+    // json.dumps writes NaN and Infinity (null here) and lone surrogates (U+FFFD).
     pyjson::loads(text.as_bytes()).ok_or_else(|| PyValueError::new_err("not JSON"))
 }
 
