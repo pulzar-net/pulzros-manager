@@ -43,8 +43,11 @@ pub struct Console {
     base: Arc<BaseFn>,
     token: Arc<TokenFn>,
     allowed: Option<Arc<HashSet<(String, String)>>>,
-    sessions: Arc<Mutex<HashMap<(String, String), (Session, Instant)>>>,
+    sessions: Arc<Mutex<Sessions>>,
 }
+
+/// Each (gateway, person)'s console session, and when it runs out.
+type Sessions = HashMap<(String, String), (Session, Instant)>;
 
 impl Console {
     /// `base(gateway)` is the console's URL, over the management tunnel;

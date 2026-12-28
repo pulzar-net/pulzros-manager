@@ -184,7 +184,7 @@ pub fn text(value: &Value, limit: usize) -> Option<String> {
 /// A count in `lo..=hi`. `true` is not a count, nor is `3.0`.
 pub fn count(value: &Value, lo: i128, hi: i128) -> Option<i64> {
     let n = integer(value)?;
-    (lo..=hi).contains(&n).then(|| n as i64)
+    (lo..=hi).contains(&n).then_some(n as i64)
 }
 
 /// [`count`] with the default range, `0..=2**31`.

@@ -281,15 +281,19 @@ def rust(defs: list[Def]) -> str:
     for d in defs:
         out += rust_doc(d.doc, '')
         if d.values:
-            out.append('#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]')
+            # The first value is the default, so a struct with a required
+            # enum can derive Default.
+            out.append('#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]')
             out.append(f'pub enum {d.name} {{')
             seen = set()
-            for v in d.values:
+            for i, v in enumerate(d.values):
                 variant = pascal(v)
                 while variant in seen:
                     variant += '_'
                 seen.add(variant)
                 out.append(f'    #[serde(rename = "{v}")]')
+                if i == 0:
+                    out.append('    #[default]')
                 out.append(f'    {variant},')
             out.append('}')
         elif d.alias is not None:
@@ -319,12 +323,6 @@ def rust(defs: list[Def]) -> str:
                 out.append(f'    pub {ident}: {rust_ty(ty)},')
             out.append('}')
         out.append('')
-    # A string enum has no Default, so a struct with a required one cannot
-    # derive it: give each enum its first value as the default.
-    for d in defs:
-        if d.values:
-            out += [f'impl Default for {d.name} {{', '    fn default() -> Self {',
-                    f'        Self::{pascal(d.values[0])}', '    }', '}', '']
     return '\n'.join(out).rstrip() + '\n'
 
 

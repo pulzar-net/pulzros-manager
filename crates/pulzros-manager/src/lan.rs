@@ -542,10 +542,11 @@ pub fn files_needed<'a>(
                 }
             }
             Some(Some(file)) => {
-                if let Some(slice) = slice_path(&h, file) {
-                    if !fetched.contains_key(&slice) && !out.contains(&slice) {
-                        out.push(slice);
-                    }
+                if let Some(slice) = slice_path(&h, file)
+                    && !fetched.contains_key(&slice)
+                    && !out.contains(&slice)
+                {
+                    out.push(slice);
                 }
             }
             Some(None) => {}

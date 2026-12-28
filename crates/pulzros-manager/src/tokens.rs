@@ -149,10 +149,10 @@ impl Signer {
                 "A sign-in token names the person it signs in.",
             ));
         }
-        if let Some(r) = options.terminal_request {
-            if r.chars().count() > 32 {
-                return Err(TokenError::new("Malformed request."));
-            }
+        if let Some(r) = options.terminal_request
+            && r.chars().count() > 32
+        {
+            return Err(TokenError::new("Malformed request."));
         }
         if options.shell && options.terminal_request.is_none() {
             return Err(TokenError::new("A shell is for a terminal sign-in."));

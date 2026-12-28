@@ -116,7 +116,7 @@ pub fn prove(secret: Option<&str>, stored: &str, allow_prefix: bool) -> Proof {
     let presented = commitment(secret);
     if allow_prefix && from_scan(stored) {
         let stored_prefix = stored.get(..24).unwrap_or(stored);
-        if crate::constant_eq(presented[..24].as_bytes(), stored_prefix.as_bytes()) {
+        if crate::constant_eq(&presented.as_bytes()[..24], stored_prefix.as_bytes()) {
             return Proof {
                 ok: true,
                 upgrade: Some(presented),

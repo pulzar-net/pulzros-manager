@@ -34,9 +34,10 @@ pub struct Addon {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum AddonHealth {
     #[serde(rename = "ok")]
+    #[default]
     Ok,
     #[serde(rename = "idle")]
     Idle,
@@ -46,9 +47,10 @@ pub enum AddonHealth {
 
 pub type AddonName = String;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum AddonState {
     #[serde(rename = "installed")]
+    #[default]
     Installed,
     #[serde(rename = "downloading")]
     Downloading,
@@ -95,9 +97,10 @@ pub struct Addressing {
     pub dns: Option<Vec<Ipv4>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum AddressingMode {
     #[serde(rename = "dhcp")]
+    #[default]
     Dhcp,
     #[serde(rename = "static")]
     Static,
@@ -170,9 +173,10 @@ pub struct Battery {
     pub remaining_percent: Option<f64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BatteryState {
     #[serde(rename = "starting")]
+    #[default]
     Starting,
     #[serde(rename = "ok")]
     Ok,
@@ -217,9 +221,10 @@ pub type ClaimId = String;
 /// its manager, over TLS.
 pub type ClaimSecret = String;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ClaimState {
     #[serde(rename = "pending")]
+    #[default]
     Pending,
     #[serde(rename = "adopted")]
     Adopted,
@@ -283,9 +288,10 @@ pub struct DnsUpstream {
     pub servers: Option<Vec<IpAddress>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DnsUpstreamMode {
     #[serde(rename = "auto")]
+    #[default]
     Auto,
     #[serde(rename = "custom")]
     Custom,
@@ -418,9 +424,10 @@ pub struct FactsConsoleCertificate {
     pub fingerprint: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FactsConsoleScheme {
     #[serde(rename = "http")]
+    #[default]
     Http,
     #[serde(rename = "https")]
     Https,
@@ -428,9 +435,10 @@ pub enum FactsConsoleScheme {
 
 /// How the modem is driven: qmi, mbim or at through ModemManager; hilink or tether for a USB
 /// Ethernet modem, which has no SIM the gateway can read. Empty when there is no modem.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FactsModemKind {
     #[serde(rename = "qmi")]
+    #[default]
     Qmi,
     #[serde(rename = "mbim")]
     Mbim,
@@ -445,9 +453,10 @@ pub enum FactsModemKind {
 }
 
 /// Which kind of uplink the management tunnel is on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FactsTunnelVia {
     #[serde(rename = "wired")]
+    #[default]
     Wired,
     #[serde(rename = "wifi")]
     Wifi,
@@ -552,9 +561,10 @@ pub struct LanClient {
     pub ignored_at: Option<UnixTime>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LanClientPolicy {
     #[serde(rename = "parkeze")]
+    #[default]
     Parkeze,
     #[serde(rename = "internet")]
     Internet,
@@ -584,9 +594,10 @@ pub struct LanExposedItem {
     pub enabled: Option<bool>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LanExposedItemProto {
     #[serde(rename = "tcp")]
+    #[default]
     Tcp,
     #[serde(rename = "udp")]
     Udp,
@@ -617,9 +628,10 @@ pub struct LanLinksItem {
     pub carrier_changes: Option<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LanLinksItemDuplex {
     #[serde(rename = "full")]
+    #[default]
     Full,
     #[serde(rename = "half")]
     Half,
@@ -652,9 +664,10 @@ pub struct LanTunnel {
     pub tx_bytes: Option<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LanTunnelReach {
     #[serde(rename = "none")]
+    #[default]
     None,
     #[serde(rename = "lan")]
     Lan,
@@ -687,9 +700,10 @@ pub struct LockFactsBlockedItem {
     pub label: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LockFactsBlockedItemKind {
     #[serde(rename = "usb")]
+    #[default]
     Usb,
     #[serde(rename = "ethernet")]
     Ethernet,
@@ -711,9 +725,10 @@ pub struct LockFactsSim {
     pub state: Option<LockFactsSimState>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LockFactsSimState {
     #[serde(rename = "unpinned")]
+    #[default]
     Unpinned,
     #[serde(rename = "absent")]
     Absent,
@@ -758,9 +773,10 @@ pub struct Modem {
     pub usb: Option<UsbIds>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModemKind {
     #[serde(rename = "mbim")]
+    #[default]
     Mbim,
     #[serde(rename = "vendor")]
     Vendor,
@@ -787,9 +803,10 @@ pub struct MqttLogin {
     pub password: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Op {
     #[serde(rename = "status")]
+    #[default]
     Status,
     #[serde(rename = "lorawan")]
     Lorawan,
@@ -920,9 +937,10 @@ pub struct PortNeighborsItem {
     pub capabilities: Option<Vec<String>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PortRole {
     #[serde(rename = "uplink")]
+    #[default]
     Uplink,
     #[serde(rename = "devices")]
     Devices,
@@ -991,9 +1009,10 @@ pub struct PortVlansItem {
     pub uplink: Option<PortUplink>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PortVlansItemRole {
     #[serde(rename = "uplink")]
+    #[default]
     Uplink,
     #[serde(rename = "devices")]
     Devices,
@@ -1047,9 +1066,10 @@ pub struct PowerEvent {
     pub out_seconds: Option<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PowerEventOutcome {
     #[serde(rename = "restored")]
+    #[default]
     Restored,
     #[serde(rename = "rebooted")]
     Rebooted,
@@ -1057,9 +1077,10 @@ pub enum PowerEventOutcome {
 
 /// What it runs on: mains, lost (the input is out and only its stored charge holds it up) or
 /// battery.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PowerInput {
     #[serde(rename = "mains")]
+    #[default]
     Mains,
     #[serde(rename = "lost")]
     Lost,
@@ -1082,9 +1103,10 @@ pub struct PowerPush {
     pub battery: Option<Battery>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PowerPushInput {
     #[serde(rename = "lost")]
+    #[default]
     Lost,
     #[serde(rename = "battery")]
     Battery,
@@ -1116,9 +1138,10 @@ pub struct Push {
     pub result: BTreeMap<String, Value>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PushKind {
     #[serde(rename = "lan")]
+    #[default]
     Lan,
     #[serde(rename = "uplinks")]
     Uplinks,
@@ -1184,9 +1207,10 @@ pub struct RadioBackup {
     pub backup: BTreeMap<String, Value>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RadioBus {
     #[serde(rename = "usb")]
+    #[default]
     Usb,
     #[serde(rename = "uart")]
     Uart,
@@ -1197,9 +1221,10 @@ pub enum RadioBus {
 /// A detected radio, by the bus it is on and where.
 pub type RadioId = String;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RadioNcp {
     #[serde(rename = "ezsp")]
+    #[default]
     Ezsp,
     #[serde(rename = "znp")]
     Znp,
@@ -1215,9 +1240,10 @@ pub enum RadioNcp {
     Sx130x,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RadioProbe {
     #[serde(rename = "ok")]
+    #[default]
     Ok,
     #[serde(rename = "no-answer")]
     NoAnswer,
@@ -1229,9 +1255,10 @@ pub enum RadioProbe {
     Error,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RadioProtocol {
     #[serde(rename = "zigbee")]
+    #[default]
     Zigbee,
     #[serde(rename = "zwave")]
     Zwave,
@@ -1243,9 +1270,10 @@ pub enum RadioProtocol {
     Lorawan,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RadioState {
     #[serde(rename = "free")]
+    #[default]
     Free,
     #[serde(rename = "unidentified")]
     Unidentified,
@@ -1260,9 +1288,10 @@ pub enum RadioState {
 }
 
 /// What a person handed the radio to instead of probing it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RadioUse {
     #[serde(rename = "modbus")]
+    #[default]
     Modbus,
 }
 
@@ -1327,9 +1356,10 @@ pub struct RakPowerBattery {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RakPowerBatteryState {
     #[serde(rename = "starting")]
+    #[default]
     Starting,
     #[serde(rename = "ok")]
     Ok,
@@ -1351,9 +1381,10 @@ pub struct RakPowerPort {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RakPowerPortState {
     #[serde(rename = "open")]
+    #[default]
     Open,
     #[serde(rename = "closed")]
     Closed,
@@ -1375,9 +1406,10 @@ pub struct RakPowerWatchdog {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RakPowerWatchdogState {
     #[serde(rename = "starting")]
+    #[default]
     Starting,
     #[serde(rename = "fed")]
     Fed,
@@ -1407,9 +1439,10 @@ pub struct Reboot {
     pub at: Option<UnixTime>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RebootCause {
     #[serde(rename = "asked")]
+    #[default]
     Asked,
     #[serde(rename = "install")]
     Install,
@@ -1533,17 +1566,19 @@ pub struct SpeedTest {
 
 /// direct, from the uplink to a public server; tunnel, through the management tunnel to the
 /// manager.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SpeedTestTest {
     #[serde(rename = "direct")]
+    #[default]
     Direct,
     #[serde(rename = "tunnel")]
     Tunnel,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SpeedTestVia {
     #[serde(rename = "wired")]
+    #[default]
     Wired,
     #[serde(rename = "wifi")]
     Wifi,
@@ -1647,9 +1682,10 @@ pub struct SyslogLinesItem {
 }
 
 /// The syslog level.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SyslogLinesItemL {
     #[serde(rename = "emerg")]
+    #[default]
     Emerg,
     #[serde(rename = "alert")]
     Alert,
@@ -1709,9 +1745,10 @@ pub struct System {
     pub capabilities: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SystemBluetooth {
     #[serde(rename = "on")]
+    #[default]
     On,
     #[serde(rename = "off")]
     Off,
@@ -1744,9 +1781,10 @@ pub struct Thread {
     pub rcp: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ThreadAgent {
     #[serde(rename = "running")]
+    #[default]
     Running,
     #[serde(rename = "stopped")]
     Stopped,
@@ -1762,9 +1800,10 @@ pub struct ThreadDataset {
     pub channel: Option<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ThreadRole {
     #[serde(rename = "disabled")]
+    #[default]
     Disabled,
     #[serde(rename = "detached")]
     Detached,
@@ -1805,9 +1844,10 @@ pub type UnixTime = i64;
 /// station), wwan (a modem) or usbwan (a USB network device).
 pub type Uplink = String;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum UplinkKind {
     #[serde(rename = "ethernet")]
+    #[default]
     Ethernet,
     #[serde(rename = "wifi")]
     Wifi,
@@ -1860,9 +1900,10 @@ pub struct UplinksUplinksItem {
     pub since: Option<UnixTime>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum UplinksUplinksItemState {
     #[serde(rename = "down")]
+    #[default]
     Down,
     #[serde(rename = "online")]
     Online,
@@ -1967,9 +2008,10 @@ pub struct WifiSaved {
     pub saved: WifiSavedSaved,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum WifiSavedSaved {
     #[serde(rename = "added")]
+    #[default]
     Added,
     #[serde(rename = "granted")]
     Granted,
@@ -2023,9 +2065,10 @@ pub struct WirelessInterfacesItem {
     pub rate: Option<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum WirelessInterfacesItemRole {
     #[serde(rename = "uplink")]
+    #[default]
     Uplink,
     #[serde(rename = "setup")]
     Setup,
@@ -2056,9 +2099,10 @@ pub struct WirelessRadiosItem {
     pub enabled: Option<bool>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum WirelessRadiosItemBand {
     #[serde(rename = "2g")]
+    #[default]
     V2g,
     #[serde(rename = "5g")]
     V5g,
@@ -2066,268 +2110,4 @@ pub enum WirelessRadiosItemBand {
     V6g,
     #[serde(rename = "60g")]
     V60g,
-}
-
-impl Default for AddonHealth {
-    fn default() -> Self {
-        Self::Ok
-    }
-}
-
-impl Default for AddonState {
-    fn default() -> Self {
-        Self::Installed
-    }
-}
-
-impl Default for AddressingMode {
-    fn default() -> Self {
-        Self::Dhcp
-    }
-}
-
-impl Default for BatteryState {
-    fn default() -> Self {
-        Self::Starting
-    }
-}
-
-impl Default for ClaimState {
-    fn default() -> Self {
-        Self::Pending
-    }
-}
-
-impl Default for DnsUpstreamMode {
-    fn default() -> Self {
-        Self::Auto
-    }
-}
-
-impl Default for FactsConsoleScheme {
-    fn default() -> Self {
-        Self::Http
-    }
-}
-
-impl Default for FactsModemKind {
-    fn default() -> Self {
-        Self::Qmi
-    }
-}
-
-impl Default for FactsTunnelVia {
-    fn default() -> Self {
-        Self::Wired
-    }
-}
-
-impl Default for LanClientPolicy {
-    fn default() -> Self {
-        Self::Parkeze
-    }
-}
-
-impl Default for LanExposedItemProto {
-    fn default() -> Self {
-        Self::Tcp
-    }
-}
-
-impl Default for LanLinksItemDuplex {
-    fn default() -> Self {
-        Self::Full
-    }
-}
-
-impl Default for LanTunnelReach {
-    fn default() -> Self {
-        Self::None
-    }
-}
-
-impl Default for LockFactsBlockedItemKind {
-    fn default() -> Self {
-        Self::Usb
-    }
-}
-
-impl Default for LockFactsSimState {
-    fn default() -> Self {
-        Self::Unpinned
-    }
-}
-
-impl Default for ModemKind {
-    fn default() -> Self {
-        Self::Mbim
-    }
-}
-
-impl Default for Op {
-    fn default() -> Self {
-        Self::Status
-    }
-}
-
-impl Default for PortRole {
-    fn default() -> Self {
-        Self::Uplink
-    }
-}
-
-impl Default for PortVlansItemRole {
-    fn default() -> Self {
-        Self::Uplink
-    }
-}
-
-impl Default for PowerEventOutcome {
-    fn default() -> Self {
-        Self::Restored
-    }
-}
-
-impl Default for PowerInput {
-    fn default() -> Self {
-        Self::Mains
-    }
-}
-
-impl Default for PowerPushInput {
-    fn default() -> Self {
-        Self::Lost
-    }
-}
-
-impl Default for PushKind {
-    fn default() -> Self {
-        Self::Lan
-    }
-}
-
-impl Default for RadioBus {
-    fn default() -> Self {
-        Self::Usb
-    }
-}
-
-impl Default for RadioNcp {
-    fn default() -> Self {
-        Self::Ezsp
-    }
-}
-
-impl Default for RadioProbe {
-    fn default() -> Self {
-        Self::Ok
-    }
-}
-
-impl Default for RadioProtocol {
-    fn default() -> Self {
-        Self::Zigbee
-    }
-}
-
-impl Default for RadioState {
-    fn default() -> Self {
-        Self::Free
-    }
-}
-
-impl Default for RadioUse {
-    fn default() -> Self {
-        Self::Modbus
-    }
-}
-
-impl Default for RakPowerBatteryState {
-    fn default() -> Self {
-        Self::Starting
-    }
-}
-
-impl Default for RakPowerPortState {
-    fn default() -> Self {
-        Self::Open
-    }
-}
-
-impl Default for RakPowerWatchdogState {
-    fn default() -> Self {
-        Self::Starting
-    }
-}
-
-impl Default for RebootCause {
-    fn default() -> Self {
-        Self::Asked
-    }
-}
-
-impl Default for SpeedTestTest {
-    fn default() -> Self {
-        Self::Direct
-    }
-}
-
-impl Default for SpeedTestVia {
-    fn default() -> Self {
-        Self::Wired
-    }
-}
-
-impl Default for SyslogLinesItemL {
-    fn default() -> Self {
-        Self::Emerg
-    }
-}
-
-impl Default for SystemBluetooth {
-    fn default() -> Self {
-        Self::On
-    }
-}
-
-impl Default for ThreadAgent {
-    fn default() -> Self {
-        Self::Running
-    }
-}
-
-impl Default for ThreadRole {
-    fn default() -> Self {
-        Self::Disabled
-    }
-}
-
-impl Default for UplinkKind {
-    fn default() -> Self {
-        Self::Ethernet
-    }
-}
-
-impl Default for UplinksUplinksItemState {
-    fn default() -> Self {
-        Self::Down
-    }
-}
-
-impl Default for WifiSavedSaved {
-    fn default() -> Self {
-        Self::Added
-    }
-}
-
-impl Default for WirelessInterfacesItemRole {
-    fn default() -> Self {
-        Self::Uplink
-    }
-}
-
-impl Default for WirelessRadiosItemBand {
-    fn default() -> Self {
-        Self::V2g
-    }
 }
