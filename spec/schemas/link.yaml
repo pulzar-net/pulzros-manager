@@ -114,9 +114,9 @@ $defs:
         pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
       device:
         description: >
-          What it opens, as the product names it: the call's gatewayId, or
-          `<gatewayId>/<label>` for a device on the gateway's LAN reached
-          through a forward with that label.
+          What it opens, exactly: the call's gatewayId for the gateway
+          itself, or `<gatewayId>/<label>` for the device on its LAN that the
+          call's label names. One is never accepted for the other.
         type: string
         minLength: 1
         maxLength: 256
@@ -400,6 +400,12 @@ $defs:
               - $ref: '#/$defs/Credential'
               - properties:
                   kind: {enum: [basic, digest, form]}
+          label:
+            description: >
+              The LAN device this session opens, as the grant's device names
+              it (`<gatewayId>/<label>`); left out, the gateway itself.
+            type: string
+            pattern: '^[A-Za-z0-9_.:-]{1,64}$'
           audit: {$ref: '#/$defs/AuditContext'}
           idleSeconds: {type: integer, minimum: 30, maximum: 1800}
           ttlSeconds: {type: integer, minimum: 60, maximum: 43200}
