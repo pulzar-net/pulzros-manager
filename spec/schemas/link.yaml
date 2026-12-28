@@ -15,7 +15,9 @@ $defs:
       secret is not in it: `grant` lets gateway-link read the stored
       credential from OpenBao for this one use, then drop it. Never logged,
       stored or returned. Each use is an audit event naming the grant's
-      person.
+      person. (gateway-link also takes an inline `secret` instead of the
+      grant where CREDENTIAL_INLINE_SECRETS=1, for a deployment without
+      OpenBao. It is off by default, and a manager never sends one.)
     type: object
     required: [kind, grant]
     properties:
@@ -580,6 +582,7 @@ $defs:
         type: string
         enum: [web, shell, rotate]
       grant: {type: string, description: The grant's jti. A refused or replayed grant is audited too.}
+      sid: {type: string, description: The grant's sid.}
       at:
         description: When, UTC, to the second.
         type: string
@@ -635,5 +638,11 @@ $defs:
         enum: [closed, idle, ended]
       signedOut:
         description: On session.close, whether the device's own logout ran and was answered.
+        type: boolean
+      sealedCredential:
+        description: >
+          On session.open, for basic and digest: the session holds the device
+          credential, sealed, and lives at most SESSION_SEALED_TTL_SECONDS
+          (900 by default).
         type: boolean
       context: {$ref: '#/$defs/AuditContext'}
