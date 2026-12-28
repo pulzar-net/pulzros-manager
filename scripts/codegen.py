@@ -44,7 +44,7 @@ RUST_KEYWORDS = {
 @dataclass
 class Ty:
     """A use of a type: a primitive, a named type, a list, a map, or any."""
-    kind: str  # str int float bool any named list map
+    kind: str  # str secret int float bool any named list map
     name: str = ''
     item: Ty | None = None
     nullable: bool = False
@@ -206,7 +206,7 @@ class Reader:
             self.define(where, schema, file)
             return Ty('named', where, nullable=nullable)
         if types == 'string':
-            return Ty('str', nullable=nullable)
+            return Ty('secret' if schema.get('writeOnly') else 'str', nullable=nullable)
         if types == 'integer':
             return Ty('int', nullable=nullable)
         if types == 'number':
@@ -233,7 +233,7 @@ class Reader:
 
 def rust_ty(t: Ty) -> str:
     base = {
-        'str': 'String', 'int': 'i64', 'float': 'f64', 'bool': 'bool', 'any': 'Value',
+        'str': 'String', 'secret': 'Secret', 'int': 'i64', 'float': 'f64', 'bool': 'bool', 'any': 'Value',
         'named': t.name,
     }.get(t.kind)
     if t.kind == 'list':
@@ -257,11 +257,27 @@ def rust_doc(text: str, indent: str) -> list[str]:
     return [f'{indent}/// {x}' for x in out]
 
 
+SECRET = [
+    '/// A write-only string (a password, a private key): sent as it is, never shown by Debug.',
+    '#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]',
+    '#[serde(transparent)]',
+    'pub struct Secret(pub String);',
+    '',
+    'impl std::fmt::Debug for Secret {',
+    "    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {",
+    '        f.write_str("[redacted]")',
+    '    }',
+    '}',
+    '',
+]
+
+
 def rust(defs: list[Def]) -> str:
     out = [f'//! The protocol\'s documents as serde types. {HEADER}', '',
            '#![allow(clippy::doc_markdown, clippy::struct_excessive_bools)]', '',
            'use std::collections::BTreeMap;', '',
            'use serde::{Deserialize, Serialize};', 'use serde_json::Value;', '']
+    out += SECRET
     for d in defs:
         out += rust_doc(d.doc, '')
         if d.values:
@@ -315,7 +331,8 @@ def rust(defs: list[Def]) -> str:
 # ── Python ──────────────────────────────────────────────────────────────────
 
 def py_ty(t: Ty) -> str:
-    base = {'str': 'str', 'int': 'int', 'float': 'float', 'bool': 'bool', 'any': 'Any', 'named': t.name}.get(t.kind)
+    base = {'str': 'str', 'secret': 'str', 'int': 'int', 'float': 'float', 'bool': 'bool', 'any': 'Any',
+            'named': t.name}.get(t.kind)
     if t.kind == 'list':
         base = f'list[{py_ty(t.item)}]'
     elif t.kind == 'map':
@@ -365,8 +382,8 @@ def python(defs: list[Def]) -> str:
 # ── TypeScript ──────────────────────────────────────────────────────────────
 
 def ts_ty(t: Ty) -> str:
-    base = {'str': 'string', 'int': 'number', 'float': 'number', 'bool': 'boolean', 'any': 'unknown',
-            'named': t.name}.get(t.kind)
+    base = {'str': 'string', 'secret': 'string', 'int': 'number', 'float': 'number', 'bool': 'boolean',
+            'any': 'unknown', 'named': t.name}.get(t.kind)
     if t.kind == 'list':
         inner = ts_ty(t.item)
         base = f'({inner})[]' if ' ' in inner else f'{inner}[]'
