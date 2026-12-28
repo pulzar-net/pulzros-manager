@@ -8,7 +8,6 @@ info:
     decides nothing: it asks a decision service about every key, login,
     approval and channel, and relays each channel to it. This is the whole
     API a decision service implements, under one base URL (`DECISION_URL`).
-    Its schemas are schemas/gate.yaml.
 
     **Who is calling.** Every request carries the gate's own credential,
     `Authorization: Bearer <token>` (an OAuth 2.0 client-credentials access
@@ -125,9 +124,9 @@ paths:
         `{"close": true}`. From the decision service: data and stderr frames,
         then `{"exit": <status>}`, or `{"error": "..."}` to end it with exit
         status 255; close the socket after either. How the channel reaches
-        the gateway is the decision service's: through gateway-link's session
-        socket (link.yaml) with a five-minute certificate for that gateway
-        alone (sshca), so the gate never holds a gateway credential.
+        the gateway is the decision service's: through the session socket of
+        gateway-link's internal API, with a five-minute certificate for that
+        gateway alone (sshca), so the gate never holds a gateway credential.
       responses:
         '101': {description: The channel.}
 

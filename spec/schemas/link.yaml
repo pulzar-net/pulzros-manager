@@ -402,7 +402,7 @@ $defs:
         properties:
           name: {type: string}
           value: {type: string}
-      setCookie: {type: string, description: A Set-Cookie value for the browser, HttpOnly and Secure.}
+      setCookie: {type: string, description: 'A Set-Cookie value for the browser, HttpOnly and Secure.'}
       idleSeconds: {type: integer}
       expiresAt: {type: integer, description: Unix seconds.}
 

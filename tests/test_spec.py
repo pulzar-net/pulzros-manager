@@ -118,3 +118,22 @@ def test_a_credential_is_write_only():
     assert link['StoredCredential']['properties']['secret']['writeOnly'] is True
     for name in ('CredentialUse', 'UiSessionEvent'):
         assert not {'secret', 'password', 'cookie', 'sessionId'} & set(link[name]['properties'])
+
+
+@pytest.mark.parametrize('path', sorted(SPEC.glob('*.yaml')) + SCHEMAS, ids=lambda p: p.name)
+def test_no_key_is_left_empty(path):
+    """A comma in an unquoted flow-mapping value splits a sentence into empty
+    keys; a key with a space and no value is one of those pieces."""
+    empty = []
+
+    def walk(node, where):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if value is None and ' ' in str(key):
+                    empty.append(f'{where}/{key}')
+                walk(value, f'{where}/{key}')
+        elif isinstance(node, list):
+            for value in node:
+                walk(value, where)
+    walk(load(path), '')
+    assert not empty, empty

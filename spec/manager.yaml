@@ -439,7 +439,7 @@ paths:
                 required: [state]
                 properties:
                   state: {enum: [pending, approved, refused, expired]}
-                  subject: {type: string, description: Who approved, on an approved answer.}
+                  subject: {type: string, description: 'Who approved, on an approved answer.'}
                   token:
                     description: A sign-in token for the gateway's console, audience `terminal`.
                     type: string

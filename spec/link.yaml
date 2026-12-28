@@ -5,7 +5,7 @@ info:
   summary: What a decision service calls on gateway-link to reach the devices behind its WireGuard hub.
   description: |
     What wg-gateway-link (github.com/pulzar-net/wg-gateway-link) serves, as
-    of its first release. Its schemas are schemas/link.yaml.
+    of its first release.
 
     gateway-link decides nothing and keeps no inventory. A decision service
     (a console, a dealer portal) decides who may open what, then calls this
@@ -355,7 +355,7 @@ paths:
       operationId: uiSocket
       summary: 'WebSocket: relay to the device web UI''s own WebSocket'
       responses:
-        '101': {description: Relayed, both ways, until either side closes. A refused handshake closes with 1008.}
+        '101': {description: 'Relayed, both ways, until either side closes. A refused handshake closes with 1008.'}
 
   /gateways/{gatewayId}/shell:
     parameters: [{$ref: '#/components/parameters/GatewayId'}]

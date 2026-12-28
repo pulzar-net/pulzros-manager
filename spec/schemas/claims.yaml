@@ -189,7 +189,7 @@ $defs:
       - $ref: '#/$defs/Proof'
       - type: object
         properties:
-          code: {type: string, description: On a poll, the code the start answered with.}
+          code: {type: string, description: 'On a poll, the code the start answered with.'}
 
   Syslog:
     allOf:
@@ -273,7 +273,7 @@ $defs:
         description: OpenWrt's encryption word, psk2, sae, none or eap among them.
         type: string
       hidden: {type: boolean}
-      key: {type: string, description: The passphrase, for a PSK network.}
+      key: {type: string, description: 'The passphrase, for a PSK network.'}
       eap:
         type: object
         properties:
