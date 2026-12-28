@@ -46,7 +46,8 @@ jobs:
         working-directory: ts
         run: npm install --no-audit --no-fund && npm run build
 
-  wheel:
+  # package and test (3.11/3.12/3.13) are main's required checks: keep the names.
+  package:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -61,8 +62,8 @@ jobs:
           name: wheel
           path: dist
 
-  python:
-    needs: wheel
+  test:
+    needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
