@@ -126,7 +126,7 @@ pub fn request(op: &str, args: &Map<String, Value>) -> Result<Map<String, Value>
 }
 
 fn json(payload: &[u8]) -> Option<Value> {
-    serde_json::from_str(&String::from_utf8_lossy(payload)).ok()
+    crate::pyjson::loads(payload)
 }
 
 /// The answer to request `id`, if this message on its response topic is it.

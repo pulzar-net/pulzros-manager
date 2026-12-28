@@ -79,7 +79,17 @@ class Broker:
 
 def request(op: str, **args: Any) -> dict:
     """The request document for `op`, with a fresh id."""
-    return json.loads(_core.mgmt_request(op, json.dumps(args, default=str)))
+    try:
+        return json.loads(_core.mgmt_request(op, json.dumps(args, default=str)))
+    except _core.Refused as e:
+        raise ValueError(e.args[0]) from None
+
+
+def _gateway(eui: str) -> str:
+    try:
+        return _core.mgmt_gateway(eui)
+    except _core.Refused as e:
+        raise ValueError(e.args[0]) from None
 
 
 def ask(broker: Broker, eui: str, op: str, timeout: float = DEFAULT_TIMEOUT, **args: Any) -> dict:
@@ -88,7 +98,7 @@ def ask(broker: Broker, eui: str, op: str, timeout: float = DEFAULT_TIMEOUT, **a
     Returns the `result` the gateway sent. Raises Unreachable if it does not
     answer in time, and Refused, with its sentence, if it answers no.
     """
-    eui = _core.mgmt_gateway(eui)
+    eui = _gateway(eui)
     doc = request(op, **args)
     answers: queue.Queue[str] = queue.Queue()
     subscribed = threading.Event()

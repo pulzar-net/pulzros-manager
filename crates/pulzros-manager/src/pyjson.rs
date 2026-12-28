@@ -17,6 +17,118 @@ pub enum Separators {
     Default,
 }
 
+/// JSON as Python's `json.loads` reads it, which takes what serde_json does
+/// not: `NaN`, `Infinity` and `-Infinity`, numbers past f64 (`1e309`), and
+/// `\uD800` escapes that pair with nothing. Each such value becomes null (a
+/// lone surrogate U+FFFD), so one odd value costs that value and never the
+/// document; the reading that follows drops or keeps it as it would any null.
+pub fn loads(text: &[u8]) -> Option<Value> {
+    let text = String::from_utf8_lossy(text);
+    serde_json::from_str(&text)
+        .ok()
+        .or_else(|| serde_json::from_str(&tolerated(&text)).ok())
+}
+
+/// `text` with what Python accepts and serde_json refuses rewritten.
+fn tolerated(text: &str) -> String {
+    let b = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c == b'"' {
+            let mut end = string_end(b, i);
+            while !text.is_char_boundary(end) {
+                end += 1;
+            }
+            out.push_str(&surrogates_paired(&text[i..end]));
+            i = end;
+        } else if text[i..].starts_with("NaN") {
+            out.push_str("null");
+            i += 3;
+        } else if text[i..].starts_with("Infinity") {
+            out.push_str("null");
+            i += 8;
+        } else if text[i..].starts_with("-Infinity") {
+            out.push_str("null");
+            i += 9;
+        } else if c == b'-' || c.is_ascii_digit() {
+            let mut j = i + 1;
+            while j < b.len() && matches!(b[j], b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-') {
+                j += 1;
+            }
+            let number = &text[i..j];
+            if number.parse::<f64>().is_ok_and(f64::is_infinite) {
+                out.push_str("null");
+            } else {
+                out.push_str(number);
+            }
+            i = j;
+        } else {
+            let n = text[i..].chars().next().map_or(1, char::len_utf8);
+            out.push_str(&text[i..i + n]);
+            i += n;
+        }
+    }
+    out
+}
+
+/// Where the string starting at `b[start]` (a quote) ends, past its closing
+/// quote; the end of the text if it never closes.
+fn string_end(b: &[u8], start: usize) -> usize {
+    let mut i = start + 1;
+    while i < b.len() {
+        match b[i] {
+            b'\\' => i += 2,
+            b'"' => return i + 1,
+            _ => i += 1,
+        }
+    }
+    b.len()
+}
+
+/// A JSON string's text with every `\uD800`-`\uDFFF` escape that is not one
+/// half of a pair replaced by `\uFFFD`.
+fn surrogates_paired(s: &str) -> String {
+    let b = s.as_bytes();
+    let unit = |at: usize| -> Option<u16> {
+        if b.get(at) != Some(&b'\\') || b.get(at + 1) != Some(&b'u') {
+            return None;
+        }
+        u16::from_str_radix(s.get(at + 2..at + 6)?, 16).ok()
+    };
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'\\' {
+            if let Some(u) = unit(i) {
+                let high = (0xD800..0xDC00).contains(&u);
+                let low = (0xDC00..0xE000).contains(&u);
+                if high && unit(i + 6).is_some_and(|v| (0xDC00..0xE000).contains(&v)) {
+                    out.push_str(&s[i..i + 12]);
+                    i += 12;
+                } else if high || low {
+                    out.push_str("\\uFFFD");
+                    i += 6;
+                } else {
+                    out.push_str(&s[i..i + 6]);
+                    i += 6;
+                }
+            } else {
+                // The backslash and whatever it escapes, which may be any character.
+                let end = i + 1 + s[i + 1..].chars().next().map_or(0, char::len_utf8);
+                out.push_str(&s[i..end]);
+                i = end;
+            }
+        } else {
+            let n = s[i..].chars().next().map_or(1, char::len_utf8);
+            out.push_str(&s[i..i + n]);
+            i += n;
+        }
+    }
+    out
+}
+
 /// `json.dumps(value, sort_keys=True, separators=...)`.
 pub fn dumps(value: &Value, separators: Separators) -> String {
     let mut out = String::new();
@@ -150,6 +262,32 @@ pub fn float_repr(x: f64) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn loads_what_python_reads() {
+        let v = loads(br#"{"a": NaN, "b": Infinity, "c": -Infinity, "d": 1e309, "e": -1e400, "f": 1.5, "g": [NaN, 2]}"#)
+            .unwrap();
+        assert_eq!(
+            v,
+            json!({"a": null, "b": null, "c": null, "d": null, "e": null, "f": 1.5, "g": [null, 2]})
+        );
+        // In a string, the same words are only text.
+        assert_eq!(
+            loads(br#"{"s": "NaN Infinity 1e309"}"#).unwrap(),
+            json!({"s": "NaN Infinity 1e309"})
+        );
+        let lone =
+            loads(br#"{"name": "a\ud800b", "pair": "\ud83d\ude00", "low": "\udc00"}"#).unwrap();
+        assert_eq!(
+            lone,
+            json!({"name": "a\u{fffd}b", "pair": "\u{1f600}", "low": "\u{fffd}"})
+        );
+        assert_eq!(loads(b"{not json"), None);
+        // Never a panic, whatever follows a backslash.
+        assert_eq!(loads("[\"\\é\", NaN]".as_bytes()), None);
+        assert_eq!(loads("\"\\".as_bytes()), None);
+        assert_eq!(loads(b"[1, 2]").unwrap(), json!([1, 2]));
+    }
 
     #[test]
     fn floats_as_python_writes_them() {

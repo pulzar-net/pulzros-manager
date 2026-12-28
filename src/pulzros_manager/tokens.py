@@ -95,10 +95,14 @@ class Signer:
         is waiting on (`console-signin`), which its web console refuses; shell
         lets that terminal session drop to a root shell.
         """
+        if not isinstance(gateway, str):
+            raise TokenError('A sign-in token names one gateway by its EUI.')
+        if not isinstance(subject, str) or not subject:
+            raise TokenError('A sign-in token names the person it signs in.')
         if terminal_request is not None and not isinstance(terminal_request, str):
             raise TokenError('Malformed request.')
         try:
-            return self.key.sign_in(gateway, subject or '', int(ttl), now if now is not None else time.time(),
+            return self.key.sign_in(gateway, subject, int(ttl), now if now is not None else time.time(),
                                     terminal_request, bool(shell))
         except _core.Refused as e:
             raise _refused(e) from None

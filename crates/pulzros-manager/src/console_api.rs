@@ -33,7 +33,7 @@ pub fn reply_json(body: &[u8]) -> Value {
     if body.is_empty() {
         return Value::Object(Map::new());
     }
-    serde_json::from_slice(body).unwrap_or_else(|_| Value::Object(Map::new()))
+    crate::pyjson::loads(body).unwrap_or_else(|| Value::Object(Map::new()))
 }
 
 /// The session a sign-in answer started, or the sentence to fail with

@@ -1,7 +1,7 @@
 # On a tag, everything from the one tree: the crate to crates.io, wheels and
 # the sdist to PyPI, the TypeScript types to npm, then the GitHub release
-# with the bundled spec attached (manager.json, gateway.json, mgmt.json, and
-# link.json and gate.json once #6 is in), which PulzrOS pins by tag, and the annotated tag's message as its notes.
+# with the bundled spec attached (every document scripts/bundle.py writes),
+# which PulzrOS pins by tag, and the annotated tag's message as its notes.
 #
 # The tag must equal the workspace version (Cargo.toml), which the Python
 # package takes as its own, and ts/package.json's. Nothing is published

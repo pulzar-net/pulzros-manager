@@ -35,7 +35,8 @@ fn refused(message: impl Into<String>, status: u16) -> PyErr {
 }
 
 fn parse(text: &str) -> PyResult<Value> {
-    serde_json::from_str(text).map_err(|e| PyValueError::new_err(format!("not JSON: {e}")))
+    // json.dumps writes NaN, Infinity and lone surrogates; they cross as null.
+    pyjson::loads(text.as_bytes()).ok_or_else(|| PyValueError::new_err("not JSON"))
 }
 
 fn dump<T: serde::Serialize>(value: &T) -> String {

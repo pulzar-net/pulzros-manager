@@ -115,8 +115,9 @@ def test_mgmt(case):
 
     run = {'parse_push': parse_push, 'parse_state': parse_state, 'request': request}[case['fn']]
     if 'error' in case:
-        with pytest.raises(ValueError, match=case['error'][0]):
+        with pytest.raises(ValueError) as e:
             run()
+        assert str(e.value) == case['error'][0]
     else:
         assert run() == case['expect']
 
