@@ -12,43 +12,39 @@ retained state document:
 
 A broker should let a gateway publish only under its own EUI; then the EUI in
 a topic is the gateway's own word, and that is all `parse_push` trusts.
+
+paho carries the bytes; which message is the answer, what it means and what
+a push is are the Rust core's, the same as the crate's rumqttc wrapper.
 """
 
 from __future__ import annotations
 
 import json
 import queue
-import re
 import ssl
 import threading
-import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
 import paho.mqtt.client as paho
 
-PREFIX = 'parkeze/gateway'
+from . import _core
+
+PREFIX = _core.MGMT_PREFIX
 REQUEST = PREFIX + '/{eui}/mgmt/request'
 RESPONSE = PREFIX + '/{eui}/mgmt/response'
 STATE = PREFIX + '/{eui}/mgmt/state'
 ANY_RESPONSE = PREFIX + '/+/mgmt/response'
 ANY_STATE = PREFIX + '/+/mgmt/state'
 
-READS = frozenset({'status', 'lorawan', 'backhaul', 'storage', 'firmware', 'cellular', 'gps', 'lan', 'dns',
-                   'uplinks', 'wireless', 'ports', 'speedtest', 'rak-power', 'addons', 'radios', 'thread',
-                   'all'})
-ACTIONS = frozenset({'restart-forwarder', 'detect-concentrator', 'detect-gps', 'set-lora-cellular',
-                     'radio-identify', 'radio-assign', 'lan-forward', 'lan-unforward', 'lan-announce',
-                     'lan-adopted', 'lan-policy', 'lan-reserve', 'lan-address', 'lan-tunnel', 'lan-ignore',
-                     'broker-password', 'wifi-networks', 'reboot', 'place'})
+READS = frozenset(_core.MGMT_READS)
+ACTIONS = frozenset(_core.MGMT_ACTIONS)
 OPS = READS | ACTIONS
-PUSH_KINDS = ('lan', 'uplinks', 'dns', 'wireless', 'ports', 'power')
+PUSH_KINDS = tuple(_core.MGMT_PUSH_KINDS)
 # The agent's answers are capped at this; a larger one arrives as a refusal.
-MAX_ANSWER = 8192
-DEFAULT_TIMEOUT = 15
-
-_EUI = re.compile(r'^[0-9a-f]{16}$')
+MAX_ANSWER = _core.MGMT_MAX_ANSWER
+DEFAULT_TIMEOUT = _core.MGMT_DEFAULT_TIMEOUT
 
 
 class Unreachable(RuntimeError):
@@ -83,11 +79,7 @@ class Broker:
 
 def request(op: str, **args: Any) -> dict:
     """The request document for `op`, with a fresh id."""
-    if op not in OPS:
-        raise ValueError(f'{op} is not an operation a PulzrOS gateway performs.')
-    if 'id' in args or 'op' in args:
-        raise ValueError('id and op are set here.')
-    return {'id': uuid.uuid4().hex, 'op': op, **args}
+    return json.loads(_core.mgmt_request(op, json.dumps(args, default=str)))
 
 
 def ask(broker: Broker, eui: str, op: str, timeout: float = DEFAULT_TIMEOUT, **args: Any) -> dict:
@@ -96,20 +88,15 @@ def ask(broker: Broker, eui: str, op: str, timeout: float = DEFAULT_TIMEOUT, **a
     Returns the `result` the gateway sent. Raises Unreachable if it does not
     answer in time, and Refused, with its sentence, if it answers no.
     """
-    eui = eui.lower()
-    if not _EUI.match(eui):
-        raise ValueError('A gateway is named by its 16-digit EUI.')
+    eui = _core.mgmt_gateway(eui)
     doc = request(op, **args)
-    answers: queue.Queue[dict] = queue.Queue()
+    answers: queue.Queue[str] = queue.Queue()
     subscribed = threading.Event()
 
     def on_message(_c: Any, _u: Any, message: Any) -> None:
-        try:
-            payload = json.loads(message.payload.decode('utf-8', 'replace'))
-        except ValueError:
-            return
-        if isinstance(payload, dict) and payload.get('id') == doc['id']:
-            answers.put(payload)
+        answer = _core.mgmt_answer_for(doc['id'], bytes(message.payload))
+        if answer is not None:
+            answers.put(answer)
 
     def on_subscribe(*_: Any) -> None:
         subscribed.set()
@@ -124,35 +111,23 @@ def ask(broker: Broker, eui: str, op: str, timeout: float = DEFAULT_TIMEOUT, **a
         # Published only once the broker has the subscription: an answer
         # quicker than the SUBACK would otherwise be lost.
         if not subscribed.wait(timeout):
-            raise Unreachable('The broker did not take the subscription.')
+            raise Unreachable(_core.MGMT_NOT_SUBSCRIBED)
         c.publish(REQUEST.format(eui=eui), json.dumps(doc), qos=1).wait_for_publish(timeout=10)
         try:
             answer = answers.get(timeout=timeout)
         except queue.Empty:
-            raise Unreachable('The gateway did not answer. It may be offline, or on a '
-                              'cellular link slower than this was willing to wait.') from None
+            raise Unreachable(_core.MGMT_NO_ANSWER) from None
     finally:
         c.loop_stop()
         c.disconnect()
-    result = answer.get('result') if isinstance(answer.get('result'), dict) else {}
-    if answer.get('ok') is not True:
-        raise Refused(result.get('error') or 'The gateway refused that.')
-    return result
+    ok, result = _core.mgmt_outcome(answer)
+    if not ok:
+        raise Refused(result)
+    return json.loads(result)
 
 
-def _eui_of(topic: str, leaf: str) -> str | None:
-    parts = topic.split('/')
-    if len(parts) != 5 or parts[:2] != ['parkeze', 'gateway'] or parts[3:] != ['mgmt', leaf]:
-        return None
-    eui = parts[2].lower()
-    return eui if _EUI.match(eui) else None
-
-
-def _json(payload: bytes | str) -> Any:
-    try:
-        return json.loads(payload.decode('utf-8', 'replace') if isinstance(payload, bytes) else payload)
-    except ValueError:
-        return None
+def _bytes(payload: bytes | str) -> bytes:
+    return payload.encode() if isinstance(payload, str) else bytes(payload or b'')
 
 
 @dataclass(frozen=True)
@@ -166,29 +141,18 @@ class Push:
 def parse_push(topic: str, payload: bytes | str) -> Push | None:
     """A push, or None for anything else: an answer to a request, a refusal,
     or a topic or document that is not one."""
-    eui = _eui_of(topic, 'response')
-    if eui is None:
-        return None
-    doc = _json(payload)
-    if not isinstance(doc, dict) or doc.get('id') != 'push' or doc.get('ok') is not True:
-        return None
-    kind, result = doc.get('push'), doc.get('result')
-    if kind not in PUSH_KINDS or not isinstance(result, dict):
-        return None
-    at = doc.get('at')
-    return Push(eui, kind, result, at if isinstance(at, int) and not isinstance(at, bool) else None)
+    push = _core.mgmt_parse_push(topic, _bytes(payload))
+    return Push(**json.loads(push)) if push is not None else None
 
 
 def parse_state(topic: str, payload: bytes | str) -> tuple[str, dict | None] | None:
     """(eui, state) for a retained state document; state None when it was
     cleared (an empty retained message). None for anything else."""
-    eui = _eui_of(topic, 'state')
-    if eui is None:
+    state = _core.mgmt_parse_state(topic, _bytes(payload))
+    if state is None:
         return None
-    if not payload:
-        return eui, None
-    doc = _json(payload)
-    return (eui, doc) if isinstance(doc, dict) else None
+    eui, doc = state
+    return eui, json.loads(doc) if doc is not None else None
 
 
 @dataclass

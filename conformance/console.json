@@ -1,0 +1,102 @@
+{
+ "about": "Console session headers and audit redaction.",
+ "cases": [
+  {
+   "args": {
+    "cookie": "ab12",
+    "csrf": null
+   },
+   "expect": {
+    "Cookie": "pulzr_session=ab12; parkeze_session=ab12"
+   },
+   "fn": "session_headers"
+  },
+  {
+   "args": {
+    "cookie": "ab12",
+    "csrf": "c0ffee"
+   },
+   "expect": {
+    "Cookie": "pulzr_session=ab12; parkeze_session=ab12",
+    "X-Parkeze-CSRF": "c0ffee",
+    "X-Pulzr-CSRF": "c0ffee"
+   },
+   "fn": "session_headers"
+  },
+  {
+   "args": {
+    "cookie": "ab12",
+    "csrf": ""
+   },
+   "expect": {
+    "Cookie": "pulzr_session=ab12; parkeze_session=ab12"
+   },
+   "fn": "session_headers"
+  },
+  {
+   "args": {
+    "body": {
+     "eap": {
+      "identity": "i",
+      "password": "p"
+     },
+     "key": "secret",
+     "ssid": "x"
+    }
+   },
+   "expect": {
+    "eap": {
+     "identity": "i"
+    },
+    "ssid": "x"
+   },
+   "fn": "redacted"
+  },
+  {
+   "args": {
+    "body": null
+   },
+   "expect": {},
+   "fn": "redacted"
+  },
+  {
+   "args": {
+    "body": {}
+   },
+   "expect": {},
+   "fn": "redacted"
+  },
+  {
+   "args": {
+    "body": {
+     "a": {
+      "b": {
+       "key": "kept"
+      }
+     },
+     "n": [
+      1,
+      {
+       "password": "kept two levels in"
+      }
+     ],
+     "token": "t"
+    }
+   },
+   "expect": {
+    "a": {
+     "b": {
+      "key": "kept"
+     }
+    },
+    "n": [
+     1,
+     {
+      "password": "kept two levels in"
+     }
+    ]
+   },
+   "fn": "redacted"
+  }
+ ]
+}

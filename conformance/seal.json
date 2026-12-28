@@ -1,0 +1,71 @@
+{
+ "about": "Fernet tokens as cryptography.fernet makes them; open_for reads the network envelope.",
+ "cases": [
+  {
+   "args": {
+    "sealed": "gAAAAABrJTMAAAAAAAAAAAAAAAAAAAAAAPwnh97rjPjb8Fd4wI9HdpZMLMiTzVe9gEHc9A2ZQRm4qVGJceoT8T3mIWSCyVmHv0pxwYLMhhe91lPez8EzFmA="
+   },
+   "expect": "aB3dE5gH7jK9mN2p",
+   "fn": "open"
+  },
+  {
+   "args": {
+    "sealed": "gAAAAABrJTMAAQEBAQEBAQEBAQEBAQEBAd65-jdry49h2kXYfXzDGvz1XFDIfCrHZWtX29YwBt8Bo8-QpPQPEhzx26A-Ly7H1A=="
+   },
+   "expect": "",
+   "fn": "open"
+  },
+  {
+   "args": {
+    "sealed": "gAAAAABrJTMAAgICAgICAgICAgICAgICAl98ySIKBkUP-NQ2KlS4FWfL5oVNm_c0BQLB5ELxAk6WnqpqSavNGIESh9SX9vRvVw=="
+   },
+   "expect": "ünïcode",
+   "fn": "open"
+  },
+  {
+   "args": {
+    "sealed": "gAAAAABrJTMAAwMDAwMDAwMDAwMDAwMDA-y1NE9H1Me9orPml9OjsDisXvii6p8znZS-OiKvxgP6VGl1LugzzarJYkbfvvb3MEwFurn2Mv6fxCV2-yxuanceukFRg6EWZWMsR0hj0SnSXFwh6KFZykE0Ob7IYdjJh9Kvp1KpRuFCzvPmh-63peRULu4zygrQatDNzRDDwIRQ-zOTtQnqX5XpInQ-BjjjmQ=="
+   },
+   "expect": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "fn": "open"
+  },
+  {
+   "args": {
+    "record": "42",
+    "sealed": "gAAAAABrJTMABwcHBwcHBwcHBwcHBwcHBzWchsknLnfC6wHsL_5gkyQYFJLbhRNyv7MF6UK5LkGjDQ96cgbkVY6miFcoNBynd6_jGcM-7q5l9T1tpdSrpYlFWFWjfHYV5V_gb-I1dsRx"
+   },
+   "expect": "pässword",
+   "fn": "open_for"
+  },
+  {
+   "args": {
+    "record": "43",
+    "sealed": "gAAAAABrJTMABwcHBwcHBwcHBwcHBwcHBzWchsknLnfC6wHsL_5gkyQYFJLbhRNyv7MF6UK5LkGjDQ96cgbkVY6miFcoNBynd6_jGcM-7q5l9T1tpdSrpYlFWFWjfHYV5V_gb-I1dsRx"
+   },
+   "error": true,
+   "fn": "open_for"
+  },
+  {
+   "args": {
+    "sealed": "gAAAAABrJTMAAAAAAAAAAAAAAAAAAAAAANG2TMd372c7rZjcdecmReaEaaLi3f96LP6qb2ZMi2kQ7vP3Cp8IPIDVdcnfbqbiBg=="
+   },
+   "error": true,
+   "fn": "open"
+  },
+  {
+   "args": {
+    "sealed": null
+   },
+   "expect": null,
+   "fn": "open"
+  },
+  {
+   "args": {
+    "plaintext": "aB3dE5gH7jK9mN2p"
+   },
+   "expect": "062f0a0f2ad21197",
+   "fn": "fingerprint"
+  }
+ ],
+ "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+}

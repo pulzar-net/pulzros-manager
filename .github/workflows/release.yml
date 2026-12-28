@@ -1,17 +1,86 @@
-# On a tag: the package to PyPI, then the GitHub release with the bundled
-# spec attached (manager.json, gateway.json, mgmt.json), which PulzrOS pins
-# by tag, and the annotated tag's message as its notes.
+# On a tag, everything from the one tree: the crate to crates.io, wheels and
+# the sdist to PyPI, the TypeScript types to npm, then the GitHub release
+# with the bundled spec attached (manager.json, gateway.json, mgmt.json),
+# which PulzrOS pins by tag, and the annotated tag's message as its notes.
 #
-# pyproject.toml's version must equal the tag. PyPI's trusted publishing,
-# no token: PyPI trusts this workflow, in the pypi environment.
+# The tag must equal the workspace version (Cargo.toml), which the Python
+# package takes as its own, and ts/package.json's. Nothing is published
+# unless every wheel builds.
+#
+# No long-lived tokens where a registry trusts this workflow instead: PyPI in
+# the pypi environment, crates.io in crates-io, npm in npm. A registry only
+# trusts a package that exists, so a first publish to crates.io or npm uses
+# the CARGO_REGISTRY_TOKEN or NPM_TOKEN secret of its environment, which can
+# be deleted once the trusted publisher is set up there.
 name: release
 on:
   push:
     tags: ['v*']
 permissions:
   contents: read
+env:
+  CARGO_TERM_COLOR: always
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is every package's version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          crate="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          npm="$(sed -n 's/^  "version": "\(.*\)",/\1/p' ts/package.json)"
+          for v in "${crate}" "${npm}"; do
+            [ "${TAG#v}" = "${v}" ] || { echo "tag ${TAG} is not v${v} (Cargo.toml ${crate}, ts/package.json ${npm})" >&2; exit 1; }
+          done
+
+  wheels:
+    needs: version
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - {os: ubuntu-latest, target: x86_64, manylinux: auto}
+          - {os: ubuntu-latest, target: aarch64, manylinux: auto}
+          - {os: ubuntu-latest, target: x86_64, manylinux: musllinux_1_2}
+          - {os: ubuntu-latest, target: aarch64, manylinux: musllinux_1_2}
+          - {os: macos-latest, target: aarch64-apple-darwin}
+          - {os: macos-latest, target: x86_64-apple-darwin}
+          - {os: windows-latest, target: x64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: build
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux || 'auto' }}
+          args: --release --out dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel-${{ matrix.os }}-${{ matrix.target }}-${{ matrix.manylinux || 'native' }}
+          path: dist
+
+  sdist:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdist
+          path: dist
+
   pypi:
+    needs: [wheels, sdist]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: pypi
@@ -19,25 +88,71 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/download-artifact@v8
         with:
-          python-version: '3.12'
-      - name: The tag is the package's version
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          want="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -n1)"
-          [ "${TAG#v}" = "${want}" ] || { echo "tag ${TAG} is not v${want} (pyproject.toml)" >&2; exit 1; }
-      - name: Build
-        run: python -m pip install --quiet build && python -m build --outdir dist
+          path: dist
+          merge-multiple: true
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist
           skip-existing: true
 
+  crate:
+    needs: [wheels, sdist]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      HAS_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: A token from crates.io's trusted publishing, unless the environment has one
+        id: auth
+        if: ${{ env.HAS_TOKEN != 'true' }}
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          if curl -fsS -A 'pulzros-manager release' "https://crates.io/api/v1/crates/pulzros-manager/${VERSION#v}" >/dev/null 2>&1; then
+            echo "pulzros-manager ${VERSION#v} is already on crates.io"; exit 0
+          fi
+          cargo publish -p pulzros-manager
+
+  npm:
+    needs: [wheels, sdist]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Build and publish, with provenance
+        working-directory: ts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          if npm view "@pulzr/pulzros-manager@${VERSION#v}" version >/dev/null 2>&1; then
+            echo "@pulzr/pulzros-manager ${VERSION#v} is already on npm"; exit 0
+          fi
+          npm install --no-audit --no-fund
+          npm run build
+          npm publish --provenance --access public
+
   github:
-    needs: pypi
+    needs: [pypi, crate, npm]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
