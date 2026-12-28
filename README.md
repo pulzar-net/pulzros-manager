@@ -106,8 +106,9 @@ See [Build a manager](https://oss.pulzr.net/pulzros-manager/build-a-manager.html
 ## Platforms
 
 `pip install pulzros-manager` needs no compiler on Linux (glibc or musl,
-x86_64 and aarch64), macOS (Apple silicon and Intel) and Windows (x86_64):
-each has a wheel, one per platform for every Python from 3.11. Anywhere else
+x86_64 and aarch64; glibc 2.28 or later on aarch64), macOS (Apple silicon
+and Intel) and Windows (x86_64): each has a wheel, one per platform for every
+Python from 3.11. Anywhere else
 pip builds the sdist, which needs a Rust toolchain (1.88 or later, from
 <https://rustup.rs>). There is no pure-Python fallback: one implementation
 means the binding or nothing.
