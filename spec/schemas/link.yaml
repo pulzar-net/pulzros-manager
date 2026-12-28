@@ -59,10 +59,15 @@ $defs:
       publishes (JWKS); gateway-link sends it to OpenBao's JWT auth method,
       whose role checks the issuer's signature, the audience, the expiry and
       `use`, and whose policy, templated on `tenant` and `credential`, reads
-      that one secret (KV v2) and nothing else. gateway-link also refuses a
-      grant whose `device` is not the call's gateway (or the forward's LAN
-      device), whose `jti` it has redeemed before, or whose life is over two
-      minutes. Header: alg EdDSA, ES256 or RS256, with a kid.
+      that one secret (KV v2) and nothing else. The role's user_claim is
+      `jti`, not `sub`: OpenBao evaluates a templated policy against the
+      alias's current metadata, so an alias per person would let one grant's
+      login re-scope another's live token. The person comes in through
+      claim_mappings (sub as person). gateway-link also refuses a grant
+      whose `device` is not the call's gateway (or the forward's LAN device),
+      whose `jti` it has redeemed before, whose life is over two minutes, or
+      whose tenant or credential does not match its pattern. Header: alg
+      EdDSA, ES256 or RS256, with a kid.
     type: object
     required: [iss, aud, sub, iat, exp, jti, tenant, credential, device, sid, use]
     properties:
@@ -88,18 +93,23 @@ $defs:
         description: Unix seconds; at most 120 after iat.
         type: integer
       jti:
-        description: The grant's id; redeemed once.
+        description: >
+          The grant's id, unique per grant: never reused, by any person. The
+          OpenBao role keys its entity alias on it, so two grants sharing one
+          would share one scope. Redeemed once.
         type: string
         minLength: 16
         maxLength: 128
       tenant:
-        description: The organization the credential belongs to (a dealer, a site's owner).
+        description: >
+          The organization the credential belongs to (a dealer, a site's
+          owner). One KV path segment, no '/'.
         type: string
-        pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+        pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
       credential:
-        description: The stored credential's id within the tenant.
+        description: "The stored credential's id within the tenant. One KV path segment, no '/'."
         type: string
-        pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+        pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
       device:
         description: >
           What it opens, as the product names it: the call's gatewayId, or
@@ -368,6 +378,13 @@ $defs:
       tunnelUp: {type: [boolean, 'null']}
       sessionStore: {type: string, enum: [shared, process]}
       plugins: {type: array, items: {type: string}}
+      socks:
+        type: object
+        required: [enabled]
+        properties:
+          enabled: {type: boolean}
+          port: {type: [integer, 'null']}
+          grants: {type: integer}
     additionalProperties: true
 
   UiSessionOpen:
@@ -483,6 +500,62 @@ $defs:
     type: string
     pattern: '^(ssh-ed25519|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|ssh-rsa) [A-Za-z0-9+/]+={0,3}$'
 
+  SocksAllowEntry:
+    description: >
+      A LAN address or range (private, /16 or narrower for IPv4, /48 for
+      IPv6) and optionally the ports allowed on it. A bare string is an
+      address or range with every port.
+    oneOf:
+      - type: string
+      - type: object
+        required: [address]
+        properties:
+          address: {type: string}
+          ports:
+            type: array
+            minItems: 1
+            maxItems: 64
+            items: {$ref: '#/$defs/LinkPort'}
+        additionalProperties: false
+
+  SocksOpen:
+    allOf:
+      - $ref: '#/$defs/Credentialed'
+      - type: object
+        required: [allow]
+        properties:
+          allow:
+            description: >
+              What connections may reach: the site's scanned LAN, or the
+              devices explicitly allowed. Nothing else, however the client asks.
+            type: array
+            minItems: 1
+            maxItems: 256
+            items: {$ref: '#/$defs/SocksAllowEntry'}
+          ttlSeconds: {type: integer, minimum: 60, maximum: 43200, default: 3600}
+          maxConnections: {type: integer, minimum: 1, maximum: 256, default: 32}
+
+  SocksGrant:
+    type: object
+    required: [grantId, username, password, port, expiresAt, maxConnections]
+    properties:
+      grantId: {type: string, pattern: '^gwl-[0-9a-f]{24}$'}
+      username: {type: string, description: The SOCKS5 username (RFC 1929); the grant id.}
+      password:
+        type: string
+        description: The SOCKS5 password. Shown once; works for this site's grant alone.
+      host: {type: string, description: 'SOCKS_ADVERTISE_HOST, when set.'}
+      port: {$ref: '#/$defs/LinkPort'}
+      expiresAt: {type: integer, description: Unix seconds.}
+      maxConnections: {type: integer}
+
+  SocksClosed:
+    type: object
+    required: [closed, connections]
+    properties:
+      closed: {const: true}
+      connections: {type: integer, description: Connections the end closed.}
+
   CredentialUse:
     description: >
       The audit event for one use of a credential: a JSON log line, and a POST
@@ -495,7 +568,7 @@ $defs:
     properties:
       event: {const: credential.use}
       person:
-        description: The grant's sub.
+        description: The grant's sub. OpenBao's own audit log shows it in the clear too, and hashes secret values.
         type: string
       issuer:
         description: The grant's iss.

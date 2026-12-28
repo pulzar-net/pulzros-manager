@@ -54,6 +54,7 @@ tags:
   - name: Commands
   - name: Web UI
   - name: Terminals
+  - name: SOCKS5
 
 paths:
   /health:
@@ -251,6 +252,57 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '409': {$ref: '#/components/responses/Unreachable'}
         '502': {$ref: '#/components/responses/NoAnswer'}
+
+  /gateways/{gatewayId}/socks:
+    parameters: [{$ref: '#/components/parameters/GatewayId'}]
+    post:
+      tags: [SOCKS5]
+      operationId: openSocksGrant
+      summary: A SOCKS5 credential for this site's LAN, through its box
+      description: >
+        Signs in to the box over SSH now (the credential block, if any, is
+        used for that and dropped) and keeps the connection for the grant's
+        life. A SOCKS5 CONNECT with the grant's username and password, to
+        SOCKS_PORT, reaches an `allow` address through the box's SSH
+        `direct-tcpip`: literal addresses only, never loopback, link-local or
+        multicast, no UDP. Every connection is an audit event (site, target,
+        caller). If the box's connection drops, the grant stops working: ask
+        for another. 404 when the instance has no SOCKS5 endpoint
+        (SOCKS_ENABLED).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/link.yaml#/$defs/SocksOpen}
+      responses:
+        '200':
+          description: The grant.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/SocksGrant}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {description: No SOCKS5 endpoint here., content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}}
+        '409': {$ref: '#/components/responses/Unreachable'}
+        '502': {$ref: '#/components/responses/NoAnswer'}
+        '503': {description: This instance holds as many grants as it may., content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}}
+
+  /gateways/{gatewayId}/socks/{grantId}:
+    parameters:
+      - {$ref: '#/components/parameters/GatewayId'}
+      - {name: grantId, in: path, required: true, schema: {type: string}}
+    delete:
+      tags: [SOCKS5]
+      operationId: closeSocksGrant
+      summary: End a grant; its credential stops working and its connections close
+      responses:
+        '200':
+          description: Ended.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/SocksClosed}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {description: No such grant for this gateway., content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}}
 
   /gateways/{gatewayId}/ui-sessions:
     parameters: [{$ref: '#/components/parameters/GatewayId'}]

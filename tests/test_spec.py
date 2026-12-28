@@ -26,6 +26,7 @@ EXAMPLES = {
     'link-exec.json': 'link.yaml#/$defs/ExecRequest',
     'link-peer-set.json': 'link.yaml#/$defs/HubPeerSet',
     'link-ui-session.json': 'link.yaml#/$defs/UiSessionOpen',
+    'link-socks-open.json': 'link.yaml#/$defs/SocksOpen',
     'credential-use.json': 'link.yaml#/$defs/CredentialUse',
     'credential-grant.json': 'link.yaml#/$defs/CredentialGrant',
     'gate-login.json': 'gate.yaml#/$defs/Login',
