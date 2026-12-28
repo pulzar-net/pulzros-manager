@@ -1,7 +1,7 @@
 # On a tag, everything from the one tree: the crate to crates.io, wheels and
 # the sdist to PyPI, the TypeScript types to npm, then the GitHub release
-# with the bundled spec attached (manager.json, gateway.json, mgmt.json),
-# which PulzrOS pins by tag, and the annotated tag's message as its notes.
+# with the bundled spec attached (manager.json, gateway.json, mgmt.json, and
+# link.json and gate.json once #6 is in), which PulzrOS pins by tag, and the annotated tag's message as its notes.
 #
 # The tag must equal the workspace version (Cargo.toml), which the Python
 # package takes as its own, and ts/package.json's. Nothing is published
@@ -12,7 +12,8 @@
 # the pypi environment, crates.io in crates-io, npm in npm. A registry only
 # trusts a package that exists, so a first publish to crates.io or npm uses
 # the CARGO_REGISTRY_TOKEN or NPM_TOKEN secret of its environment, which can
-# be deleted once the trusted publisher is set up there.
+# be deleted once the trusted publisher is set up there. Without that token
+# the first publish is skipped with a warning, and the release goes on.
 name: release
 on:
   push:
@@ -124,21 +125,34 @@ jobs:
     env:
       HAS_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - name: A token from crates.io's trusted publishing, unless the environment has one
-        id: auth
-        if: ${{ env.HAS_TOKEN != 'true' }}
-        uses: rust-lang/crates-io-auth-action@v1
-      - name: Publish
+      - name: Whether this version can be published
+        id: can
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
           VERSION: ${{ github.ref_name }}
         run: |
-          if curl -fsS -A 'pulzros-manager release' "https://crates.io/api/v1/crates/pulzros-manager/${VERSION#v}" >/dev/null 2>&1; then
-            echo "pulzros-manager ${VERSION#v} is already on crates.io"; exit 0
+          api=https://crates.io/api/v1/crates/pulzros-manager
+          if curl -fsS -A 'pulzros-manager release' "${api}/${VERSION#v}" >/dev/null 2>&1; then
+            echo "pulzros-manager ${VERSION#v} is already on crates.io"; echo publish=false >> "${GITHUB_OUTPUT}"
+          elif [ "${HAS_TOKEN}" != true ] && ! curl -fsS -A 'pulzros-manager release' "${api}" >/dev/null 2>&1; then
+            # Trusted publishing needs the crate to exist: the first publish needs a token.
+            echo "::warning::crates.io: not published. The first publish needs CARGO_REGISTRY_TOKEN in the crates-io environment."
+            echo publish=false >> "${GITHUB_OUTPUT}"
+          else
+            echo publish=true >> "${GITHUB_OUTPUT}"
           fi
-          cargo publish -p pulzros-manager
+      - uses: actions/checkout@v7
+        if: steps.can.outputs.publish == 'true'
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.can.outputs.publish == 'true'
+      - name: A token from crates.io's trusted publishing, unless the environment has one
+        id: auth
+        if: steps.can.outputs.publish == 'true' && env.HAS_TOKEN != 'true'
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish
+        if: steps.can.outputs.publish == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish -p pulzros-manager
 
   npm:
     needs: [wheels, sdist]
@@ -149,6 +163,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      HAS_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -163,6 +179,11 @@ jobs:
         run: |
           if npm view "@pulzr/pulzros-manager@${VERSION#v}" version >/dev/null 2>&1; then
             echo "@pulzr/pulzros-manager ${VERSION#v} is already on npm"; exit 0
+          fi
+          if [ "${HAS_TOKEN}" != true ] && ! npm view @pulzr/pulzros-manager name >/dev/null 2>&1; then
+            # Trusted publishing needs the package to exist: the first publish needs a token.
+            echo "::warning::npm: not published. The first publish needs NPM_TOKEN in the npm environment."
+            exit 0
           fi
           npm install --no-audit --no-fund
           npm run build
