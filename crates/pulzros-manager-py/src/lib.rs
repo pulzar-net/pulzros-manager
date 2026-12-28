@@ -414,8 +414,11 @@ fn console_ca_console_name(eui: &str) -> String {
 
 // ── SSH keys ────────────────────────────────────────────────────────────────
 
+/// (kind, public key, fingerprint, comment, blob).
+type ParsedKey = (String, String, String, String, Cow<'static, [u8]>);
+
 #[pyfunction]
-fn ssh_keys_parse(line: &str) -> PyResult<(String, String, String, String, Cow<'static, [u8]>)> {
+fn ssh_keys_parse(line: &str) -> PyResult<ParsedKey> {
     let k = ssh_keys::parse(line).map_err(|e| refused(e.0, 400))?;
     Ok((
         k.kind,
