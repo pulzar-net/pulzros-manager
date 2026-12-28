@@ -331,9 +331,51 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: The device refused the credential., headers: {X-Gateway-Link-Error: {$ref: '#/components/headers/Case'}}, content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}}
         '404': {$ref: '#/components/responses/NoUi'}
-        '409': {$ref: '#/components/responses/Unreachable'}
+        '409':
+          description: The gateway is unreachable, or the grant's product session ended during the sign-in (the session was signed out again).
+          content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}
         '422': {$ref: '#/components/responses/BadRecipe'}
         '502': {$ref: '#/components/responses/NoAnswer'}
+
+  /gateways/{gatewayId}/credentials/rotate:
+    parameters: [{$ref: '#/components/parameters/GatewayId'}]
+    post:
+      tags: [Web UI]
+      operationId: rotateCredential
+      summary: Set a new password on the device's web UI and store it in OpenBao
+      description: >
+        The credential block carries a rotation grant (use rotate) and the
+        device's recipe its rotate steps. The next version is stored with
+        check-and-set first, then set on the device while signed in with the
+        old password, then proved by a fresh sign-in with the new one; a
+        device that refuses keeps the old password, and so does OpenBao. The
+        new password is never answered. credential.rotate.start and
+        credential.rotate are its audit events.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/link.yaml#/$defs/Rotate}
+      responses:
+        '200':
+          description: Rotated and proved.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/Rotated}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NoUi'}
+        '409':
+          description: Not rotated; the device and OpenBao keep the old password (result refused), or the gateway is unreachable.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/Rotated}
+        '422': {$ref: '#/components/responses/BadRecipe'}
+        '502':
+          description: Neither password signs in now, or writing the old one back failed (result error); the detail says which versions hold what.
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/Rotated}
 
   /gateways/{gatewayId}/ui-sessions/{sessionId}:
     parameters:
@@ -354,6 +396,36 @@ paths:
               schema: {$ref: schemas/link.yaml#/$defs/UiSessionClosed}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {description: No such session for this gateway., content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}}
+
+  /product-sessions/{sid}/end:
+    parameters:
+      - name: sid
+        in: path
+        required: true
+        description: The person's session at the product, as its grants' `sid` claim names it.
+        schema: {type: string, minLength: 1, maxLength: 256}
+    post:
+      tags: [Web UI]
+      operationId: endProductSession
+      summary: End every device web UI session opened with this product session's grants
+      description: >
+        Each session ends as a DELETE of it does, signing out of the device
+        where the recipe knows how, with session.close reason `ended`. For
+        the next few minutes (a grant's life plus a sign-in) a sign-in with
+        this sid that finishes is signed out again and answered 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: schemas/link.yaml#/$defs/ProductSessionEnd}
+      responses:
+        '200':
+          description: Ended (none, when no session carried it).
+          content:
+            application/json:
+              schema: {$ref: schemas/link.yaml#/$defs/ProductSessionEnded}
+        '400': {$ref: '#/components/responses/Malformed'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
 
   /gateways/{gatewayId}/ui/{path}:
     parameters:
