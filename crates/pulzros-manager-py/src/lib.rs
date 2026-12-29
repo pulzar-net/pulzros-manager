@@ -6,16 +6,20 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::future::Future;
 use std::net::IpAddr;
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Waker};
 
 use ipnet::IpNet;
 use pulzros_manager::{
-    claims, console_api, console_ca, lan, mgmt, ssh_keys, sshca, tokens, wireguard,
+    claims, console_api, console_ca, facts, lan, manager, mgmt, ssh_keys, sshca, tokens, wireguard,
 };
 use pyo3::create_exception;
-use pyo3::exceptions::{PyException, PyValueError};
+use pyo3::exceptions::{PyException, PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use serde_json::Value;
+use pyo3::types::PyDict;
+use serde_json::{Map, Value};
 
 create_exception!(
     _core,
@@ -170,6 +174,551 @@ fn claims_verify_hello(
     now: f64,
 ) -> Option<(u16, &'static str)> {
     claims::verify_hello(stored, eui, nonce, cert_sha256, sig, now)
+}
+
+// ── facts ───────────────────────────────────────────────────────────────────
+
+/// A facts function by name, its args and answer as JSON.
+#[pyfunction]
+fn facts_call(name: &str, args_json: &str) -> PyResult<String> {
+    let args = parse(args_json)?;
+    facts::by_name(name, &args)
+        .map(|v| dump(&v))
+        .ok_or_else(|| PyValueError::new_err(format!("facts has no {name}")))
+}
+
+// ── manager ─────────────────────────────────────────────────────────────────
+//
+// The Python Manager is the Rust one over the Python store and hooks. Their
+// methods answer at once, so each request is run to completion in place.
+
+/// The Python claim objects a store returned, by id, so a hook is handed
+/// the store's own object (with whatever else the store keeps on it).
+type Seen = Arc<Mutex<HashMap<String, Py<PyAny>>>>;
+/// The store's own gateway objects, by EUI, handed to `Hooks.report` as
+/// they are: only `backhaul` is read from one.
+type Gateways = Arc<Mutex<HashMap<String, Py<PyAny>>>>;
+/// The first error a log raised, raised once the request is answered.
+type Raised = Arc<Mutex<Option<PyErr>>>;
+
+struct PyStore {
+    obj: Py<PyAny>,
+    seen: Seen,
+    gateways: Gateways,
+}
+
+struct PyHooks {
+    obj: Py<PyAny>,
+    seen: Seen,
+    gateways: Gateways,
+}
+
+type PyManager = manager::Manager<PyStore, PyHooks>;
+
+fn ready<F: Future>(f: F) -> F::Output {
+    let mut f = std::pin::pin!(f);
+    match f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(v) => v,
+        Poll::Pending => unreachable!("a Python store and hooks never wait"),
+    }
+}
+
+fn to_py<'py>(py: Python<'py>, v: &Value) -> PyResult<Bound<'py, PyAny>> {
+    py.import("json")?.call_method1("loads", (dump(v),))
+}
+
+/// A hook's answer as JSON, written as Flask's jsonify writes it: a date as
+/// an HTTP date, a UUID or Decimal as its text.
+fn from_py(obj: &Bound<'_, PyAny>) -> PyResult<Value> {
+    let text: String = obj
+        .py()
+        .import("pulzros_manager.manager")?
+        .getattr("_json")?
+        .call1((obj,))?
+        .extract()?;
+    parse(&text)
+}
+
+fn object(v: Value, what: &str) -> PyResult<Map<String, Value>> {
+    match v {
+        Value::Object(m) => Ok(m),
+        _ => Err(PyTypeError::new_err(format!("{what} must return a dict"))),
+    }
+}
+
+/// A Python `Refusal` as the core's, or None for any other exception.
+fn refusal_of(py: Python<'_>, e: &PyErr) -> Option<manager::Refusal> {
+    let class = py
+        .import("pulzros_manager.manager")
+        .ok()?
+        .getattr("Refusal")
+        .ok()?;
+    if !e.is_instance(py, &class) {
+        return None;
+    }
+    let v = e.value(py);
+    let extra = v
+        .getattr("extra")
+        .ok()
+        .and_then(|x| from_py(&x).ok())
+        .and_then(|x| x.as_object().cloned())
+        .unwrap_or_default();
+    Some(manager::Refusal {
+        status: v.getattr("status").ok()?.extract().ok()?,
+        message: v.getattr("message").ok()?.extract().ok()?,
+        extra,
+    })
+}
+
+fn fault(py: Python<'_>, e: PyErr) -> manager::Fault {
+    match refusal_of(py, &e) {
+        Some(r) => manager::Fault::Refused(r),
+        None => manager::Fault::Failed(Box::new(e)),
+    }
+}
+
+fn raise(e: manager::BoxError) -> PyErr {
+    match e.downcast::<PyErr>() {
+        Ok(e) => *e,
+        Err(e) => PyRuntimeError::new_err(e.to_string()),
+    }
+}
+
+fn flag(obj: &Bound<'_, PyAny>, name: &str) -> PyResult<bool> {
+    match obj.getattr(name) {
+        Ok(v) => v.is_truthy(),
+        Err(_) => Ok(false),
+    }
+}
+
+fn claim_of(obj: &Bound<'_, PyAny>) -> PyResult<manager::Claim> {
+    let collected_at = match obj.getattr("collected_at") {
+        Ok(v) if !v.is_none() => Some(v.extract::<f64>()?),
+        _ => None,
+    };
+    let source = match obj.getattr("source") {
+        Ok(v) if !v.is_none() => v.extract::<String>()?,
+        _ => "device".to_owned(),
+    };
+    Ok(manager::Claim {
+        claim_id: obj.getattr("claim_id")?.extract()?,
+        eui: obj.getattr("eui")?.extract()?,
+        commitment: obj.getattr("commitment")?.extract()?,
+        adopted: flag(obj, "adopted")?,
+        collected_at,
+        revoked: flag(obj, "revoked")?,
+        current: flag(obj, "current")?,
+        source,
+        expired: flag(obj, "expired")?,
+    })
+}
+
+/// The store's own object for this claim, or a `Claim` made from it.
+fn claim_obj<'py>(py: Python<'py>, seen: &Seen, c: &manager::Claim) -> PyResult<Bound<'py, PyAny>> {
+    if let Some(o) = seen.lock().expect("seen").get(&c.claim_id) {
+        return Ok(o.bind(py).clone());
+    }
+    let kw = PyDict::new(py);
+    kw.set_item("claim_id", &c.claim_id)?;
+    kw.set_item("eui", &c.eui)?;
+    kw.set_item("commitment", &c.commitment)?;
+    kw.set_item("adopted", c.adopted)?;
+    kw.set_item("collected_at", c.collected_at)?;
+    kw.set_item("revoked", c.revoked)?;
+    kw.set_item("current", c.current)?;
+    kw.set_item("source", &c.source)?;
+    kw.set_item("expired", c.expired)?;
+    py.import("pulzros_manager.manager")?
+        .getattr("Claim")?
+        .call((), Some(&kw))
+}
+
+impl PyStore {
+    fn remember(&self, got: Bound<'_, PyAny>) -> PyResult<Option<manager::Claim>> {
+        if got.is_none() {
+            return Ok(None);
+        }
+        let claim = claim_of(&got)?;
+        self.seen
+            .lock()
+            .expect("seen")
+            .insert(claim.claim_id.clone(), got.unbind());
+        Ok(Some(claim))
+    }
+}
+
+impl manager::Store for PyStore {
+    async fn claim(&self, claim_id: &str) -> Result<Option<manager::Claim>, manager::Fault> {
+        Python::attach(|py| {
+            let got = self
+                .obj
+                .bind(py)
+                .call_method1("claim", (claim_id,))
+                .map_err(|e| fault(py, e))?;
+            Ok(self.remember(got)?)
+        })
+    }
+
+    async fn add_claim(&self, c: manager::NewClaim<'_>) -> Result<(), manager::Fault> {
+        Python::attach(|py| {
+            let kw = PyDict::new(py);
+            kw.set_item("source", c.source)?;
+            kw.set_item("board", c.board)?;
+            if c.source == "device" {
+                kw.set_item("serial", c.serial)?;
+                kw.set_item("version", c.version)?;
+                kw.set_item("iccid", c.iccid)?;
+            }
+            self.obj
+                .bind(py)
+                .call_method("add_claim", (c.claim_id, c.commitment, c.eui), Some(&kw))
+                .map_err(|e| fault(py, e))?;
+            Ok(())
+        })
+    }
+
+    async fn touch_claim(&self, claim_id: &str, iccid: Option<&str>) -> Result<(), manager::Fault> {
+        Python::attach(|py| {
+            let store = self.obj.bind(py);
+            match iccid {
+                Some(iccid) => store.call_method1("touch_claim", (claim_id, iccid)),
+                None => store.call_method1("touch_claim", (claim_id,)),
+            }
+            .map_err(|e| fault(py, e))?;
+            Ok(())
+        })
+    }
+
+    async fn forget_quiet_claims(
+        &self,
+        eui: &str,
+        quiet_seconds: u64,
+    ) -> Result<(), manager::Fault> {
+        Python::attach(|py| {
+            self.obj
+                .bind(py)
+                .call_method1("forget_quiet_claims", (eui, quiet_seconds))
+                .map_err(|e| fault(py, e))?;
+            Ok(())
+        })
+    }
+
+    async fn revoked(&self, eui: &str, commitment_prefix: &str) -> Result<bool, manager::Fault> {
+        Python::attach(|py| {
+            let got = self
+                .obj
+                .bind(py)
+                .call_method1("revoked", (eui, commitment_prefix))
+                .map_err(|e| fault(py, e))?;
+            Ok(got.is_truthy()?)
+        })
+    }
+
+    async fn set_commitment(&self, claim_id: &str, commitment: &str) -> Result<(), manager::Fault> {
+        Python::attach(|py| {
+            self.obj
+                .bind(py)
+                .call_method1("set_commitment", (claim_id, commitment))
+                .map_err(|e| fault(py, e))?;
+            Ok(())
+        })
+    }
+
+    async fn collected(&self, claim_id: &str) -> Result<(), manager::Fault> {
+        Python::attach(|py| {
+            self.obj
+                .bind(py)
+                .call_method1("collected", (claim_id,))
+                .map_err(|e| fault(py, e))?;
+            Ok(())
+        })
+    }
+
+    async fn waiting_claim(&self, eui: &str) -> Result<Option<manager::Claim>, manager::Fault> {
+        Python::attach(|py| {
+            let got = self
+                .obj
+                .bind(py)
+                .call_method1("waiting_claim", (eui,))
+                .map_err(|e| fault(py, e))?;
+            Ok(self.remember(got)?)
+        })
+    }
+
+    async fn gateway(&self, eui: &str) -> Result<Option<Map<String, Value>>, manager::Fault> {
+        Python::attach(|py| {
+            let got = self
+                .obj
+                .bind(py)
+                .call_method1("gateway", (eui,))
+                .map_err(|e| fault(py, e))?;
+            if got.is_none() {
+                return Ok(None);
+            }
+            let backhaul = got
+                .call_method1("get", ("backhaul",))
+                .map_err(|e| fault(py, e))?;
+            let mut gateway = Map::new();
+            gateway.insert(
+                "backhaul".into(),
+                backhaul
+                    .extract::<String>()
+                    .map_or(Value::Null, Value::String),
+            );
+            self.gateways
+                .lock()
+                .expect("gateways")
+                .insert(eui.to_owned(), got.unbind());
+            Ok(Some(gateway))
+        })
+    }
+}
+
+impl manager::Hooks for PyHooks {
+    async fn bundle(&self, claim: &manager::Claim) -> Result<Map<String, Value>, manager::Fault> {
+        Python::attach(|py| {
+            let c = claim_obj(py, &self.seen, claim)?;
+            let got = self
+                .obj
+                .bind(py)
+                .call_method1("bundle", (c,))
+                .map_err(|e| fault(py, e))?;
+            Ok(object(from_py(&got)?, "Hooks.bundle")?)
+        })
+    }
+
+    async fn adopt_by_code(
+        &self,
+        code: &str,
+        claim: &manager::Claim,
+        name: Option<&str>,
+        labels: &Map<String, Value>,
+        client_ip: Option<&str>,
+    ) -> Result<Value, manager::Fault> {
+        Python::attach(|py| {
+            let c = claim_obj(py, &self.seen, claim)?;
+            let labels = to_py(py, &Value::Object(labels.clone()))?;
+            let got = self
+                .obj
+                .bind(py)
+                .call_method1("adopt_by_code", (code, c, name, labels, client_ip))
+                .map_err(|e| fault(py, e))?;
+            Ok(from_py(&got)?)
+        })
+    }
+
+    async fn report(
+        &self,
+        claim: &manager::Claim,
+        gateway: &Map<String, Value>,
+        cleaned: &Map<String, Value>,
+        raw: &Map<String, Value>,
+        backhaul: Option<&str>,
+        client_ip: Option<&str>,
+    ) -> Result<Map<String, Value>, manager::Fault> {
+        Python::attach(|py| {
+            let c = claim_obj(py, &self.seen, claim)?;
+            let kept = self
+                .gateways
+                .lock()
+                .expect("gateways")
+                .get(&claim.eui)
+                .map(|g| g.bind(py).clone());
+            let gateway = match kept {
+                Some(g) => g,
+                None => to_py(py, &Value::Object(gateway.clone()))?,
+            };
+            let cleaned = to_py(py, &Value::Object(cleaned.clone()))?;
+            let raw = to_py(py, &Value::Object(raw.clone()))?;
+            let got = self
+                .obj
+                .bind(py)
+                .call_method1("report", (c, gateway, cleaned, raw, backhaul, client_ip))
+                .map_err(|e| fault(py, e))?;
+            if !got.is_truthy()? {
+                return Ok(Map::new());
+            }
+            Ok(object(from_py(&got)?, "Hooks.report")?)
+        })
+    }
+
+    async fn enroll(
+        &self,
+        claim: &manager::Claim,
+        public_key: &str,
+    ) -> Result<Map<String, Value>, manager::Fault> {
+        Python::attach(|py| {
+            let c = claim_obj(py, &self.seen, claim)?;
+            let got = self
+                .obj
+                .bind(py)
+                .call_method1("enroll", (c, public_key))
+                .map_err(|e| fault(py, e))?;
+            Ok(object(from_py(&got)?, "Hooks.enroll")?)
+        })
+    }
+
+    async fn gateway_call(
+        &self,
+        route: &str,
+        claim: &manager::Claim,
+        body: &Map<String, Value>,
+        client_ip: Option<&str>,
+    ) -> Result<manager::Answer, manager::Fault> {
+        Python::attach(|py| {
+            let c = claim_obj(py, &self.seen, claim)?;
+            let body = to_py(py, &Value::Object(body.clone()))?;
+            let got = self
+                .obj
+                .bind(py)
+                .call_method1("gateway_call", (route, c, body, client_ip))
+                .map_err(|e| fault(py, e))?;
+            let status: u16 = got.get_item(0)?.extract()?;
+            Ok((status, from_py(&got.get_item(1)?)?))
+        })
+    }
+}
+
+/// The Rust manager over a Python `Manager`'s store, hooks and log. `now`
+/// is its clock read once, for the routes that ask it.
+fn build(manager: &Bound<'_, PyAny>, now: Option<f64>) -> PyResult<(PyManager, Raised, Seen)> {
+    let seen = Seen::default();
+    let gateways = Gateways::default();
+    let raised = Raised::default();
+    let log = manager.getattr("log")?.unbind();
+    let failed = raised.clone();
+    let m = manager::Manager {
+        store: PyStore {
+            obj: manager.getattr("store")?.unbind(),
+            seen: seen.clone(),
+            gateways: gateways.clone(),
+        },
+        hooks: PyHooks {
+            obj: manager.getattr("hooks")?.unbind(),
+            seen: seen.clone(),
+            gateways,
+        },
+        log: Box::new(move |event: &str, detail: &Value| {
+            Python::attach(|py| {
+                let done =
+                    to_py(py, detail).and_then(|d| log.bind(py).call1((event, d)).map(|_| ()));
+                if let Err(e) = done {
+                    failed.lock().expect("raised").get_or_insert(e);
+                }
+            })
+        }),
+        clock: Box::new(move || now.unwrap_or(f64::NAN)),
+    };
+    Ok((m, raised, seen))
+}
+
+fn now_of(manager: &Bound<'_, PyAny>) -> PyResult<f64> {
+    manager.getattr("clock")?.call0()?.extract()
+}
+
+fn finish<T>(raised: &Raised, out: Result<T, manager::BoxError>) -> PyResult<T> {
+    let out = out.map_err(raise)?;
+    if let Some(e) = raised.lock().expect("raised").take() {
+        return Err(e);
+    }
+    Ok(out)
+}
+
+fn settle(
+    out: Result<manager::Answer, manager::Fault>,
+) -> Result<manager::Answer, manager::BoxError> {
+    match out {
+        Ok(a) => Ok(a),
+        Err(manager::Fault::Refused(r)) => Ok(r.answer()),
+        Err(manager::Fault::Failed(e)) => Err(e),
+    }
+}
+
+/// One request to a Python `Manager`: (status, answer JSON).
+#[pyfunction]
+#[pyo3(signature = (manager, path, body_json, client_ip=None))]
+fn manager_handle(
+    manager: &Bound<'_, PyAny>,
+    path: &str,
+    body_json: &str,
+    client_ip: Option<&str>,
+) -> PyResult<(u16, String)> {
+    let body = parse(body_json)?;
+    let clocked = matches!(path, "claim/poll" | "claim/hello" | "adopt");
+    let now = if clocked {
+        Some(now_of(manager)?)
+    } else {
+        None
+    };
+    let (m, raised, _) = build(manager, now)?;
+    let (status, answer) = finish(&raised, ready(m.handle(path, &body, client_ip)))?;
+    Ok((status, dump(&answer)))
+}
+
+/// A Python `Manager`'s collect(claim, **more).
+#[pyfunction]
+fn manager_collect(
+    manager: &Bound<'_, PyAny>,
+    claim: &Bound<'_, PyAny>,
+    more_json: &str,
+) -> PyResult<(u16, String)> {
+    let more = object(parse(more_json)?, "more")?;
+    let (m, raised, seen) = build(manager, Some(now_of(manager)?))?;
+    let c = claim_of(claim)?;
+    seen.lock()
+        .expect("seen")
+        .insert(c.claim_id.clone(), claim.clone().unbind());
+    let (status, answer) = finish(&raised, settle(ready(m.collect(&c, more))))?;
+    Ok((status, dump(&answer)))
+}
+
+/// (claim, None), or (None, (status, answer JSON)).
+type Proved<'py> = (Option<Bound<'py, PyAny>>, Option<(u16, String)>);
+
+/// A Python `Manager`'s proved(body): (claim, None) or (None, (status, answer JSON)).
+#[pyfunction]
+fn manager_proved<'py>(
+    py: Python<'py>,
+    manager: &Bound<'py, PyAny>,
+    body_json: &str,
+) -> PyResult<Proved<'py>> {
+    let body = parse(body_json)?;
+    let empty = Map::new();
+    let body = body.as_object().unwrap_or(&empty);
+    let (m, raised, seen) = build(manager, None)?;
+    let out = match ready(m.proved(body)) {
+        Ok(v) => Ok(v),
+        Err(manager::Fault::Refused(r)) => Ok(Err(r.answer())),
+        Err(manager::Fault::Failed(e)) => Err(e),
+    };
+    match finish(&raised, out)? {
+        Ok(c) => Ok((Some(claim_obj(py, &seen, &c)?), None)),
+        Err((status, answer)) => Ok((None, Some((status, dump(&answer))))),
+    }
+}
+
+/// A Python `Manager`'s scanned(qr).
+#[pyfunction]
+#[pyo3(signature = (manager, claim_id, offline, eui=None, prefix=None, board=None))]
+fn manager_scanned(
+    manager: &Bound<'_, PyAny>,
+    claim_id: String,
+    offline: bool,
+    eui: Option<String>,
+    prefix: Option<String>,
+    board: Option<String>,
+) -> PyResult<(u16, String)> {
+    let qr = claims::Scanned {
+        manager: String::new(),
+        claim_id,
+        offline,
+        eui,
+        prefix,
+        board,
+    };
+    let (m, raised, _) = build(manager, None)?;
+    let (status, answer) = finish(&raised, ready(m.scanned(&qr)))?;
+    Ok((status, dump(&answer)))
 }
 
 // ── tokens ──────────────────────────────────────────────────────────────────
@@ -736,9 +1285,10 @@ mod _core {
         claims_prove, claims_qr, claims_scan_commitment, claims_sign_hello, claims_state,
         claims_verify_hello, console_api_path, console_ca_console_name, console_redacted,
         console_reply_json, console_request_body, console_request_headers, console_session_headers,
-        console_sign_in_body, console_sign_in_outcome, lan_announces, lan_iso_time, lan_lan,
-        mgmt_answer_for, mgmt_gateway, mgmt_is_op, mgmt_outcome, mgmt_parse_push, mgmt_parse_state,
-        mgmt_request, oui_files_needed, oui_hex, oui_join, ssh_keys_blob_of, ssh_keys_fingerprint,
+        console_sign_in_body, console_sign_in_outcome, facts_call, lan_announces, lan_iso_time,
+        lan_lan, manager_collect, manager_handle, manager_proved, manager_scanned, mgmt_answer_for,
+        mgmt_gateway, mgmt_is_op, mgmt_outcome, mgmt_parse_push, mgmt_parse_state, mgmt_request,
+        oui_files_needed, oui_hex, oui_join, ssh_keys_blob_of, ssh_keys_fingerprint,
         ssh_keys_parse, ssh_keys_verify_userauth, sshca_ed25519_public, sshca_source_address,
         tokens_verify, wireguard_check_reachable, wireguard_hub_address, wireguard_next_free,
         wireguard_online, wireguard_parse_dump, wireguard_peer_config, wireguard_peer_set,
@@ -751,6 +1301,16 @@ mod _core {
     fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add("VERSION", pulzros_manager::VERSION)?;
         m.add("PROTOCOL", pulzros_manager::PROTOCOL)?;
+        m.add("MANAGER_QUIET_CLAIM", pulzros_manager::manager::QUIET_CLAIM)?;
+        m.add("MANAGER_REVOKED", pulzros_manager::manager::REVOKED)?;
+        m.add(
+            "MANAGER_NO_CLAIM_FOR_CODE",
+            pulzros_manager::manager::NO_CLAIM_FOR_CODE,
+        )?;
+        m.add(
+            "MANAGER_GATEWAY_CALLS",
+            pulzros_manager::manager::GATEWAY_CALLS.to_vec(),
+        )?;
         m.add("TOKENS_MAX_TTL", pulzros_manager::tokens::MAX_TTL)?;
         m.add("TOKENS_DEFAULT_TTL", pulzros_manager::tokens::DEFAULT_TTL)?;
         m.add("SSHCA_MAX_TTL", pulzros_manager::sshca::MAX_TTL)?;

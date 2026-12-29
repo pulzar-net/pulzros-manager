@@ -6,6 +6,8 @@
 //! report, signs a certificate or allocates a tunnel address identically.
 //!
 //! - [`claims`]: claim ids, secrets, QR codes and signed hellos
+//! - [`manager`]: the routes a gateway calls on its manager, over a store and hooks
+//! - [`facts`]: a gateway's report, each fact checked, and the backhaul it implies
 //! - [`tokens`]: sign-in tokens, offline bundles, recovery challenges
 //! - [`sshca`]: five-minute OpenSSH user certificates for one gateway
 //! - [`console_ca`]: X.509 certificates for a gateway's console (and devices)
@@ -23,7 +25,9 @@
 pub mod claims;
 pub mod console_api;
 pub mod console_ca;
+pub mod facts;
 pub mod lan;
+pub mod manager;
 pub mod mgmt;
 pub mod pyjson;
 pub mod ssh_keys;

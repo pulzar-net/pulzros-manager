@@ -241,3 +241,31 @@ def test_a_claim_adopted_by_scan_spends_no_code(world):
     ask = {'code': 'GOOD-CODE-0001', 'eui': EUI, 'claimId': cid, 'secret': secret}
     assert manager.handle('adopt', ask) == (403, {'error': 'That adoption code is not valid.'})
     assert 'GOOD-CODE-0001' not in manager.hooks.spent
+
+
+def test_a_report_hands_the_hook_the_stores_own_gateway(tmp_path):
+    import uuid
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    seen_at = datetime(2026, 12, 29, 7, 28, 0, tzinfo=UTC)
+    row = {'eui': EUI, 'backhaul': 'wifi', 'id': uuid.UUID(int=7), 'seen': seen_at}
+
+    class RowStore(SqliteStore):
+        def gateway(self, eui):
+            return row if eui == EUI else None
+
+    class RowHooks(Hooks):
+        def report(self, claim, gateway, cleaned, raw, backhaul, ip):
+            assert gateway is row
+            return {'network': {'since': seen_at, 'id': gateway['id'], 'cost': Decimal('1.50')}}
+
+    store = RowStore(str(tmp_path / 'm.db'))
+    hooks = RowHooks()
+    hooks.store = store
+    manager = Manager(store, hooks)
+    cid, secret = register(manager)
+    store.adopt(cid, None)
+    assert manager.handle('report', {'claimId': cid, 'secret': secret, 'facts': {'modemPresent': True}}) == \
+        (200, {'state': 'adopted', 'eui': EUI, 'backhaul': 'wifi',
+               'network': {'since': 'Tue, 29 Dec 2026 07:28:00 GMT', 'id': str(uuid.UUID(int=7)), 'cost': '1.50'}})
