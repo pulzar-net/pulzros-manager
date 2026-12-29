@@ -397,10 +397,11 @@ pub struct Credential {
     /// A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at
     /// most.
     pub grant: Secret,
-    /// A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+    /// An integration installed in gateway-link's RECIPE_DIR, e.g. acme/hub@1: the first of its
+    /// login recipes whose match fits the target, or with #id the one named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipe: Option<String>,
-    /// A declarative recipe inline (wg-gateway-link docs/recipes.md).
+    /// One login recipe inline, form or telnet (wg-gateway-link docs/recipes.md).
     #[serde(rename = "recipeDocument", default, skip_serializing_if = "Option::is_none")]
     pub recipe_document: Option<LoginRecipe>,
     /// The plain form login, when no recipe is named.
@@ -495,6 +496,131 @@ pub enum CredentialKind {
     SshKey,
     #[serde(rename = "telnet")]
     Telnet,
+}
+
+/// A rotation's end: the person, the credential, the result and the version that holds the device's
+/// password now. Never a password.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CredentialRotate {
+    pub event: String,
+    /// ok, rotated and proved; refused, the device and OpenBao keep the old password; error, see
+    /// detail.
+    pub result: CredentialRotateResult,
+    /// The KV version that holds the device's password now (for error, the new one).
+    pub version: i64,
+    /// Why, for a refusal or an error, and which versions hold what.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// The grant's sub.
+    pub person: String,
+    /// The grant's iss.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer: Option<String>,
+    /// The grant's tenant.
+    pub tenant: String,
+    /// The grant's credential.
+    pub credential: String,
+    /// The grant's device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#use: Option<CredentialRotateUse>,
+    /// The grant's jti.
+    pub grant: String,
+    /// The grant's sid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sid: Option<String>,
+    /// When, UTC, to the second.
+    pub at: String,
+    #[serde(rename = "gatewayId")]
+    pub gateway_id: LinkGatewayId,
+    /// The client id of the decision service that sent it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<String>,
+    /// The login recipe used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<AuditContext>,
+}
+
+/// ok, rotated and proved; refused, the device and OpenBao keep the old password; error, see
+/// detail.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CredentialRotateResult {
+    #[serde(rename = "ok")]
+    #[default]
+    Ok,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "error")]
+    Error,
+}
+
+/// Audited before a rotation touches the device, once the next version is stored: both version
+/// numbers, so a crash from here on leaves the good one named. Never a password.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CredentialRotateStart {
+    pub event: String,
+    /// The KV version with the password the device has now.
+    #[serde(rename = "oldVersion")]
+    pub old_version: i64,
+    /// The KV version with the new one.
+    #[serde(rename = "newVersion")]
+    pub new_version: i64,
+    /// The grant's sub.
+    pub person: String,
+    /// The grant's iss.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer: Option<String>,
+    /// The grant's tenant.
+    pub tenant: String,
+    /// The grant's credential.
+    pub credential: String,
+    /// The grant's device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#use: Option<CredentialRotateStartUse>,
+    /// The grant's jti.
+    pub grant: String,
+    /// The grant's sid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sid: Option<String>,
+    /// When, UTC, to the second.
+    pub at: String,
+    #[serde(rename = "gatewayId")]
+    pub gateway_id: LinkGatewayId,
+    /// The client id of the decision service that sent it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<String>,
+    /// The login recipe used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<AuditContext>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CredentialRotateStartUse {
+    #[serde(rename = "web")]
+    #[default]
+    Web,
+    #[serde(rename = "shell")]
+    Shell,
+    #[serde(rename = "rotate")]
+    Rotate,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CredentialRotateUse {
+    #[serde(rename = "web")]
+    #[default]
+    Web,
+    #[serde(rename = "shell")]
+    Shell,
+    #[serde(rename = "rotate")]
+    Rotate,
 }
 
 /// The audit event for one use of a credential: a JSON log line, and a POST to the audit webhook
@@ -640,10 +766,11 @@ pub struct CredentialedCredential {
     /// A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at
     /// most.
     pub grant: Secret,
-    /// A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+    /// An integration installed in gateway-link's RECIPE_DIR, e.g. acme/hub@1: the first of its
+    /// login recipes whose match fits the target, or with #id the one named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipe: Option<String>,
-    /// A declarative recipe inline (wg-gateway-link docs/recipes.md).
+    /// One login recipe inline, form or telnet (wg-gateway-link docs/recipes.md).
     #[serde(rename = "recipeDocument", default, skip_serializing_if = "Option::is_none")]
     pub recipe_document: Option<LoginRecipe>,
     /// The plain form login, when no recipe is named.
@@ -796,10 +923,11 @@ pub struct ExecRequestCredential {
     /// A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at
     /// most.
     pub grant: Secret,
-    /// A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+    /// An integration installed in gateway-link's RECIPE_DIR, e.g. acme/hub@1: the first of its
+    /// login recipes whose match fits the target, or with #id the one named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipe: Option<String>,
-    /// A declarative recipe inline (wg-gateway-link docs/recipes.md).
+    /// One login recipe inline, form or telnet (wg-gateway-link docs/recipes.md).
     #[serde(rename = "recipeDocument", default, skip_serializing_if = "Option::is_none")]
     pub recipe_document: Option<LoginRecipe>,
     /// The plain form login, when no recipe is named.
@@ -1548,159 +1676,185 @@ pub struct Login {
     pub client_version: Option<String>,
 }
 
-/// A declarative login recipe. wg-gateway-link docs/recipes.md is the reference.
+/// A login recipe in pulzr-package-sdk's integration format (its integration.schema.json,
+/// $defs.recipe), plus logout and rotate, gateway-link's own. wg-gateway-link docs/recipes.md is
+/// the reference.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct LoginRecipe {
-    pub recipe: Value,
+    pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kind: Option<LoginRecipeKind>,
+    pub title: Option<String>,
+    /// Which of the device's servers it is for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub steps: Option<Vec<LoginStep>>,
+    pub r#match: Option<LoginRecipeMatch>,
+    /// The fields of the manifest's credentials it uses; it is given no other.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub inject: Option<LoginRecipeInject>,
+    pub credentials: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub logout: Option<LoginRequest>,
+    pub form: Option<LoginRecipeForm>,
+    /// The module answers login events: {} for now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub probe: Option<String>,
-    #[serde(rename = "idleSeconds", default, skip_serializing_if = "Option::is_none")]
-    pub idle_seconds: Option<i64>,
+    pub wasm: Option<BTreeMap<String, Value>>,
+    /// A telnet sign-in: user at the login prompt, password at the password prompt, then success or
+    /// failure. Literal text, matched case-insensitively at the end of what the device sent; never
+    /// a pattern.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub telnet: Option<LoginRecipeTelnet>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<LoginRecipeCheck>,
+    /// The device's answer that ends the session (401 by default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expired: Option<LoginRecipeExpired>,
+    /// gateway-link's own, until the format has one: one request on close, with captured values,
+    /// never a credential.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logout: Option<LoginRecipeLogout>,
+    /// gateway-link's own, until the format has one: steps run on a session signed in with the
+    /// current password that set the device's new one, named in their templates as
+    /// {{credential.new_password}}. A fresh sign-in with it, and check, prove it. Form recipes with
+    /// a check only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotate: Option<LoginRecipeRotate>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct LoginRecipeInject {
+pub struct LoginRecipeCheck {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub headers: Option<BTreeMap<String, String>>,
+    pub method: Option<LoginRecipeCheckMethod>,
+    pub path: RecipePath,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<RecipeStatus>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum LoginRecipeKind {
-    #[serde(rename = "form")]
+pub enum LoginRecipeCheckMethod {
+    #[serde(rename = "GET")]
     #[default]
-    Form,
-    #[serde(rename = "basic")]
-    Basic,
-    #[serde(rename = "digest")]
-    Digest,
+    GET,
+    #[serde(rename = "POST")]
+    POST,
+    #[serde(rename = "PUT")]
+    PUT,
+    #[serde(rename = "PATCH")]
+    PATCH,
+    #[serde(rename = "DELETE")]
+    DELETE,
+}
+
+/// The device's answer that ends the session (401 by default).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginRecipeExpired {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<RecipeStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginRecipeForm {
+    pub steps: Vec<RecipeStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<LoginRecipeFormSession>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginRecipeFormSession {
+    /// Replay the cookies the steps were given (default true).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cookies: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<BTreeMap<String, RecipeTemplate>>,
+}
+
+/// gateway-link's own, until the format has one: one request on close, with captured values, never
+/// a credential.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginRecipeLogout {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<LoginRecipeLogoutMethod>,
+    pub path: RecipePath,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<BTreeMap<String, RecipeTemplate>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<RecipeTemplate>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LoginRecipeLogoutMethod {
+    #[serde(rename = "GET")]
+    #[default]
+    GET,
+    #[serde(rename = "POST")]
+    POST,
+    #[serde(rename = "PUT")]
+    PUT,
+    #[serde(rename = "PATCH")]
+    PATCH,
+    #[serde(rename = "DELETE")]
+    DELETE,
+}
+
+/// Which of the device's servers it is for.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginRecipeMatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scheme: Option<LoginRecipeMatchScheme>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<RecipePath>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LoginRecipeMatchScheme {
+    #[serde(rename = "http")]
+    #[default]
+    Http,
+    #[serde(rename = "https")]
+    Https,
     #[serde(rename = "telnet")]
     Telnet,
 }
 
+/// gateway-link's own, until the format has one: steps run on a session signed in with the current
+/// password that set the device's new one, named in their templates as {{credential.new_password}}.
+/// A fresh sign-in with it, and check, prove it. Form recipes with a check only.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginRecipeRotate {
+    pub steps: Vec<RecipeStep>,
+    /// The new password gateway-link makes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<LoginRecipeRotatePassword>,
+}
+
+/// The new password gateway-link makes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoginRecipeRotatePassword {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbols: Option<bool>,
+}
+
+/// A telnet sign-in: user at the login prompt, password at the password prompt, then success or
+/// failure. Literal text, matched case-insensitively at the end of what the device sent; never a
+/// pattern.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct LoginRecipeTelnet {
-    #[serde(rename = "usernamePrompt", default, skip_serializing_if = "Option::is_none")]
-    pub username_prompt: Option<String>,
-    #[serde(rename = "passwordPrompt", default, skip_serializing_if = "Option::is_none")]
-    pub password_prompt: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct LoginRequest {
+    pub user: RecipeTemplate,
+    pub password: RecipeTemplate,
+    /// Default: login: or user name:
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub method: Option<LoginRequestMethod>,
-    pub path: String,
+    pub login_prompt: Option<RecipePrompt>,
+    /// Default: password:
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub query: Option<BTreeMap<String, Value>>,
+    pub password_prompt: Option<RecipePrompt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub headers: Option<BTreeMap<String, String>>,
+    pub success: Option<RecipePrompt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub form: Option<BTreeMap<String, String>>,
-    #[serde(default, skip_serializing_if = "Value::is_null")]
-    pub json: Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub body: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum LoginRequestMethod {
-    #[serde(rename = "GET")]
-    #[default]
-    GET,
-    #[serde(rename = "POST")]
-    POST,
-    #[serde(rename = "PUT")]
-    PUT,
-    #[serde(rename = "PATCH")]
-    PATCH,
-    #[serde(rename = "DELETE")]
-    DELETE,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct LoginStep {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub method: Option<LoginStepMethod>,
-    pub path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub query: Option<BTreeMap<String, Value>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub headers: Option<BTreeMap<String, String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub form: Option<BTreeMap<String, String>>,
-    #[serde(default, skip_serializing_if = "Value::is_null")]
-    pub json: Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub body: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub extract: Option<BTreeMap<String, LoginStepExtractValue>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expect: Option<LoginStepExpect>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct LoginStepExpect {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<Vec<i64>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cookie: Option<String>,
-    #[serde(rename = "newCookie", default, skip_serializing_if = "Option::is_none")]
-    pub new_cookie: Option<bool>,
-    #[serde(rename = "bodyHas", default, skip_serializing_if = "Option::is_none")]
-    pub body_has: Option<String>,
-    #[serde(rename = "bodyNot", default, skip_serializing_if = "Option::is_none")]
-    pub body_not: Option<String>,
-    #[serde(rename = "locationNot", default, skip_serializing_if = "Option::is_none")]
-    pub location_not: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct LoginStepExtractValue {
-    pub from: LoginStepExtractValueFrom,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub regex: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pointer: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum LoginStepExtractValueFrom {
-    #[serde(rename = "body")]
-    #[default]
-    Body,
-    #[serde(rename = "json")]
-    Json,
-    #[serde(rename = "header")]
-    Header,
-    #[serde(rename = "cookie")]
-    Cookie,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum LoginStepMethod {
-    #[serde(rename = "GET")]
-    #[default]
-    GET,
-    #[serde(rename = "POST")]
-    POST,
-    #[serde(rename = "PUT")]
-    PUT,
-    #[serde(rename = "PATCH")]
-    PATCH,
-    #[serde(rename = "DELETE")]
-    DELETE,
+    pub failure: Option<RecipePrompt>,
 }
 
 /// A MAC-48, lowercase, colon separated.
@@ -2090,6 +2244,21 @@ pub enum PowerPushInput {
     Mains,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProductSessionEnd {
+    /// The grants' `iss`: a sid is the issuer's own.
+    pub issuer: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProductSessionEnded {
+    /// The device sessions ended.
+    pub ended: i64,
+    /// Of those, the ones whose device logout ran and was answered.
+    #[serde(rename = "signedOut")]
+    pub signed_out: i64,
+}
+
 /// The claim secret, presented with the claim's id. Every call a gateway makes after registering
 /// carries it in the body.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -2434,6 +2603,87 @@ pub enum RebootCause {
     Unknown,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RecipeCapture {
+    pub from: RecipeCaptureFrom,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RecipeCaptureFrom {
+    #[serde(rename = "body")]
+    #[default]
+    Body,
+    #[serde(rename = "json")]
+    Json,
+    #[serde(rename = "header")]
+    Header,
+    #[serde(rename = "cookie")]
+    Cookie,
+    #[serde(rename = "location")]
+    Location,
+}
+
+pub type RecipePath = String;
+
+pub type RecipePrompt = String;
+
+pub type RecipeStatus = Vec<i64>;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RecipeStep {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<RecipeStepMethod>,
+    pub path: RecipePath,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<BTreeMap<String, RecipeTemplate>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<RecipeTemplate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture: Option<BTreeMap<String, RecipeCapture>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expect: Option<RecipeStepExpect>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RecipeStepExpect {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<RecipeStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cookie: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_body: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RecipeStepMethod {
+    #[serde(rename = "GET")]
+    #[default]
+    GET,
+    #[serde(rename = "POST")]
+    POST,
+    #[serde(rename = "PUT")]
+    PUT,
+    #[serde(rename = "PATCH")]
+    PATCH,
+    #[serde(rename = "DELETE")]
+    DELETE,
+}
+
+/// Text with placeholders: {{credential.<name>}}, {{var.<captured>}}, {{basic:<user>:<password>}},
+/// and md5hex: sha1hex: sha256hex: b64: urlenc: json: before space-separated terms (credential.x,
+/// var.x, 'literal'), nestable. json: is the JSON-string inside of its input, without the quotes.
+pub type RecipeTemplate = String;
+
 /// A gateway announcing a claim. Grants nothing.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Register {
@@ -2502,6 +2752,104 @@ pub struct RestartResult {
     #[serde(rename = "exitStatus", default)]
     pub exit_status: Option<i64>,
     pub output: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Rotate {
+    #[serde(rename = "mgmtHost")]
+    pub mgmt_host: IpAddress,
+    #[serde(rename = "mgmtSshPort", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ssh_port: Option<LinkPort>,
+    /// The web UI's port. Unset, the model's default.
+    #[serde(rename = "mgmtUiPort", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_port: Option<LinkPort>,
+    #[serde(rename = "mgmtUiScheme", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_scheme: Option<RotateMgmtUiScheme>,
+    /// The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it;
+    /// CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified.
+    #[serde(rename = "mgmtUiVerify", default, skip_serializing_if = "Option::is_none")]
+    pub mgmt_ui_verify: Option<String>,
+    /// A key of the models catalog; selects the status and restart commands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(rename = "sshUser", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_user: Option<String>,
+    /// The host key the gateway reported for itself. Unset, the known_hosts file.
+    #[serde(rename = "sshHostKey", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_host_key: Option<SshPublicKeyLine>,
+    /// A key from POST /ssh/keys.
+    #[serde(rename = "sshKeyId", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_key_id: Option<String>,
+    /// An OpenSSH certificate for that key, signed by a CA the gateway trusts.
+    #[serde(rename = "sshCertificate", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_certificate: Option<String>,
+    /// false never offers the fleet key to this gateway.
+    #[serde(rename = "fleetKey", default, skip_serializing_if = "Option::is_none")]
+    pub fleet_key: Option<bool>,
+    pub credential: RotateCredential,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audit: Option<AuditContext>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RotateCredential {
+    pub kind: String,
+    /// Unset, the stored credential's. No ':' for basic and digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    /// A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at
+    /// most.
+    pub grant: Secret,
+    /// An integration installed in gateway-link's RECIPE_DIR, e.g. acme/hub@1: the first of its
+    /// login recipes whose match fits the target, or with #id the one named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<String>,
+    /// One login recipe inline, form or telnet (wg-gateway-link docs/recipes.md).
+    #[serde(rename = "recipeDocument", default, skip_serializing_if = "Option::is_none")]
+    pub recipe_document: Option<LoginRecipe>,
+    /// The plain form login, when no recipe is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<RotateCredentialForm>,
+}
+
+/// The plain form login, when no recipe is named.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RotateCredentialForm {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(rename = "usernameField", default, skip_serializing_if = "Option::is_none")]
+    pub username_field: Option<String>,
+    #[serde(rename = "passwordField", default, skip_serializing_if = "Option::is_none")]
+    pub password_field: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RotateMgmtUiScheme {
+    #[serde(rename = "http")]
+    #[default]
+    Http,
+    #[serde(rename = "https")]
+    Https,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Rotated {
+    pub rotated: bool,
+    pub result: RotatedResult,
+    /// The KV version that holds the device's password now (for error, the new one).
+    pub version: i64,
+    pub detail: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RotatedResult {
+    #[serde(rename = "ok")]
+    #[default]
+    Ok,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "error")]
+    Error,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -2607,10 +2955,11 @@ pub struct SocksOpenCredential {
     /// A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at
     /// most.
     pub grant: Secret,
-    /// A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+    /// An integration installed in gateway-link's RECIPE_DIR, e.g. acme/hub@1: the first of its
+    /// login recipes whose match fits the target, or with #id the one named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipe: Option<String>,
-    /// A declarative recipe inline (wg-gateway-link docs/recipes.md).
+    /// One login recipe inline, form or telnet (wg-gateway-link docs/recipes.md).
     #[serde(rename = "recipeDocument", default, skip_serializing_if = "Option::is_none")]
     pub recipe_document: Option<LoginRecipe>,
     /// The plain form login, when no recipe is named.
@@ -3089,7 +3438,8 @@ pub struct UiSessionEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     pub session: String,
-    /// On session.close; ended, the product session (the grant's sid) ended.
+    /// On session.close; ended, the product session (the grant's sid) ended; expired, the device's
+    /// answer matched the recipe's expired rule, so the session ended.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<UiSessionEventReason>,
     /// On session.close, whether the device's own logout ran and was answered.
@@ -3112,7 +3462,8 @@ pub enum UiSessionEventEvent {
     SessionClose,
 }
 
-/// On session.close; ended, the product session (the grant's sid) ended.
+/// On session.close; ended, the product session (the grant's sid) ended; expired, the device's
+/// answer matched the recipe's expired rule, so the session ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum UiSessionEventReason {
     #[serde(rename = "closed")]
@@ -3122,6 +3473,8 @@ pub enum UiSessionEventReason {
     Idle,
     #[serde(rename = "ended")]
     Ended,
+    #[serde(rename = "expired")]
+    Expired,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -3178,10 +3531,11 @@ pub struct UiSessionOpenCredential {
     /// A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at
     /// most.
     pub grant: Secret,
-    /// A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+    /// An integration installed in gateway-link's RECIPE_DIR, e.g. acme/hub@1: the first of its
+    /// login recipes whose match fits the target, or with #id the one named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipe: Option<String>,
-    /// A declarative recipe inline (wg-gateway-link docs/recipes.md).
+    /// One login recipe inline, form or telnet (wg-gateway-link docs/recipes.md).
     #[serde(rename = "recipeDocument", default, skip_serializing_if = "Option::is_none")]
     pub recipe_document: Option<LoginRecipe>,
     /// The plain form login, when no recipe is named.
