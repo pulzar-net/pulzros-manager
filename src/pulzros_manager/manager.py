@@ -27,7 +27,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from email.utils import format_datetime
 from typing import Any, Protocol
 
@@ -160,7 +160,7 @@ def _jsonable(o: Any) -> Any:
     # What Flask's jsonify writes for the values a database row holds.
     if isinstance(o, date):
         at = o if isinstance(o, datetime) else datetime(o.year, o.month, o.day)
-        at = at.replace(tzinfo=timezone.utc) if at.tzinfo is None else at.astimezone(timezone.utc)
+        at = at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
         return format_datetime(at, usegmt=True)
     if isinstance(o, (decimal.Decimal, uuid.UUID)):
         return str(o)

@@ -245,10 +245,10 @@ def test_a_claim_adopted_by_scan_spends_no_code(world):
 
 def test_a_report_hands_the_hook_the_stores_own_gateway(tmp_path):
     import uuid
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
     from decimal import Decimal
 
-    seen_at = datetime(2026, 12, 29, 7, 28, 0, tzinfo=timezone.utc)
+    seen_at = datetime(2026, 12, 29, 7, 28, 0, tzinfo=UTC)
     row = {'eui': EUI, 'backhaul': 'wifi', 'id': uuid.UUID(int=7), 'seen': seen_at}
 
     class RowStore(SqliteStore):
