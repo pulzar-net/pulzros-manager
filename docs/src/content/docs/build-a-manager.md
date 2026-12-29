@@ -70,6 +70,10 @@ What your manager decides:
 | `adopt_by_code(code, claim, name, labels, ip)` | Spend a code a person made on the gateway's proved claim and adopt it, as a scan would. Returns the labels it holds, the code's over the gateway's; Refusal 403 for a bad code, 409 for a claim that can't be taken. |
 | `gateway_call(route, claim, body, ip)` | Every other proved route: `radios`, `lock`, `syslog`, `broker-password`, `wifi-networks`, `tunnel-test`, `console-signin`. |
 
+A hook's answer is written as JSON the way Flask's `jsonify` writes it: a
+date or datetime as an HTTP date, a UUID or Decimal as its text. `report`
+gets the store's own gateway object, of which only `backhaul` is read.
+
 A hook refuses by raising `Refusal(message, status)` (in Rust, returning
 `Err(Refusal::new(message, status).into())`). A route you do not
 offer answers 404 with any error other than `No such gateway.` or

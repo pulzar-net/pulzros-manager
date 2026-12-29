@@ -195,17 +195,22 @@ fn facts_call(name: &str, args_json: &str) -> PyResult<String> {
 /// The Python claim objects a store returned, by id, so a hook is handed
 /// the store's own object (with whatever else the store keeps on it).
 type Seen = Arc<Mutex<HashMap<String, Py<PyAny>>>>;
+/// The store's own gateway objects, by EUI, handed to `Hooks.report` as
+/// they are: only `backhaul` is read from one.
+type Gateways = Arc<Mutex<HashMap<String, Py<PyAny>>>>;
 /// The first error a log raised, raised once the request is answered.
 type Raised = Arc<Mutex<Option<PyErr>>>;
 
 struct PyStore {
     obj: Py<PyAny>,
     seen: Seen,
+    gateways: Gateways,
 }
 
 struct PyHooks {
     obj: Py<PyAny>,
     seen: Seen,
+    gateways: Gateways,
 }
 
 type PyManager = manager::Manager<PyStore, PyHooks>;
@@ -222,11 +227,14 @@ fn to_py<'py>(py: Python<'py>, v: &Value) -> PyResult<Bound<'py, PyAny>> {
     py.import("json")?.call_method1("loads", (dump(v),))
 }
 
+/// A hook's answer as JSON, written as Flask's jsonify writes it: a date as
+/// an HTTP date, a UUID or Decimal as its text.
 fn from_py(obj: &Bound<'_, PyAny>) -> PyResult<Value> {
     let text: String = obj
         .py()
-        .import("json")?
-        .call_method1("dumps", (obj,))?
+        .import("pulzros_manager.manager")?
+        .getattr("_json")?
+        .call1((obj,))?
         .extract()?;
     parse(&text)
 }
@@ -447,7 +455,21 @@ impl manager::Store for PyStore {
             if got.is_none() {
                 return Ok(None);
             }
-            Ok(Some(object(from_py(&got)?, "Store.gateway")?))
+            let backhaul = got
+                .call_method1("get", ("backhaul",))
+                .map_err(|e| fault(py, e))?;
+            let mut gateway = Map::new();
+            gateway.insert(
+                "backhaul".into(),
+                backhaul
+                    .extract::<String>()
+                    .map_or(Value::Null, Value::String),
+            );
+            self.gateways
+                .lock()
+                .expect("gateways")
+                .insert(eui.to_owned(), got.unbind());
+            Ok(Some(gateway))
         })
     }
 }
@@ -496,7 +518,16 @@ impl manager::Hooks for PyHooks {
     ) -> Result<Map<String, Value>, manager::Fault> {
         Python::attach(|py| {
             let c = claim_obj(py, &self.seen, claim)?;
-            let gateway = to_py(py, &Value::Object(gateway.clone()))?;
+            let kept = self
+                .gateways
+                .lock()
+                .expect("gateways")
+                .get(&claim.eui)
+                .map(|g| g.bind(py).clone());
+            let gateway = match kept {
+                Some(g) => g,
+                None => to_py(py, &Value::Object(gateway.clone()))?,
+            };
             let cleaned = to_py(py, &Value::Object(cleaned.clone()))?;
             let raw = to_py(py, &Value::Object(raw.clone()))?;
             let got = self
@@ -552,6 +583,7 @@ impl manager::Hooks for PyHooks {
 /// is its clock read once, for the routes that ask it.
 fn build(manager: &Bound<'_, PyAny>, now: Option<f64>) -> PyResult<(PyManager, Raised, Seen)> {
     let seen = Seen::default();
+    let gateways = Gateways::default();
     let raised = Raised::default();
     let log = manager.getattr("log")?.unbind();
     let failed = raised.clone();
@@ -559,10 +591,12 @@ fn build(manager: &Bound<'_, PyAny>, now: Option<f64>) -> PyResult<(PyManager, R
         store: PyStore {
             obj: manager.getattr("store")?.unbind(),
             seen: seen.clone(),
+            gateways: gateways.clone(),
         },
         hooks: PyHooks {
             obj: manager.getattr("hooks")?.unbind(),
             seen: seen.clone(),
+            gateways,
         },
         log: Box::new(move |event: &str, detail: &Value| {
             Python::attach(|py| {

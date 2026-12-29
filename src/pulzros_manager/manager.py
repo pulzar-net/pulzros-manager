@@ -20,10 +20,15 @@ manager written in Rust runs, over this store and these hooks.
 
 from __future__ import annotations
 
+import dataclasses
+import decimal
 import json
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from email.utils import format_datetime
 from typing import Any, Protocol
 
 from . import _core, claims
@@ -149,6 +154,26 @@ GATEWAY_CALLS = tuple(_core.MANAGER_GATEWAY_CALLS)
 
 def _dumps(value: Any) -> str:
     return json.dumps(value, default=lambda _: None)
+
+
+def _jsonable(o: Any) -> Any:
+    # What Flask's jsonify writes for the values a database row holds.
+    if isinstance(o, date):
+        at = o if isinstance(o, datetime) else datetime(o.year, o.month, o.day)
+        at = at.replace(tzinfo=timezone.utc) if at.tzinfo is None else at.astimezone(timezone.utc)
+        return format_datetime(at, usegmt=True)
+    if isinstance(o, (decimal.Decimal, uuid.UUID)):
+        return str(o)
+    if dataclasses.is_dataclass(o) and not isinstance(o, type):
+        return dataclasses.asdict(o)
+    if hasattr(o, '__html__'):
+        return str(o.__html__())
+    raise TypeError(f'Object of type {type(o).__name__} is not JSON serializable')
+
+
+def _json(value: Any) -> str:
+    """A hook's answer as the JSON the gateway gets."""
+    return json.dumps(value, default=_jsonable)
 
 
 def _answer(result: tuple[int, str]) -> Answer:
