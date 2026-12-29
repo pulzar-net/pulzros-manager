@@ -370,7 +370,7 @@ pub fn speedtest_latest(value: &Value) -> Value {
     }
 }
 
-fn results(items: impl Iterator<Item = &Value>) -> Value {
+fn results<'a>(items: impl Iterator<Item = &'a Value>) -> Value {
     Value::Array(
         items
             .map(speedtest_result)
