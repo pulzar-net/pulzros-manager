@@ -622,12 +622,14 @@ impl<S: Store, H: Hooks> Manager<S, H> {
         let Some(claim) = self.store.waiting_claim(&eui).await? else {
             return Ok(error(404, "No gateway is waiting with that EUI."));
         };
+        // The hello's parts are text; anything else reads as missing.
+        let part = |key: &str| body.get(key).and_then(Value::as_str).unwrap_or_default();
         if let Some((status, why)) = claims::verify_hello(
             &claim.commitment,
             &eui,
-            &text(body.get("nonce")),
-            &text(body.get("certSha256")).to_lowercase(),
-            &text(body.get("sig")).to_lowercase(),
+            part("nonce"),
+            &part("certSha256").to_lowercase(),
+            &part("sig").to_lowercase(),
             (self.clock)(),
         ) {
             return Ok(error(status, why));
