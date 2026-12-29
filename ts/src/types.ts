@@ -209,9 +209,9 @@ export interface Credential {
   username?: string;
   /** A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at most. */
   grant: string;
-  /** A login recipe installed in RECIPE_DIR, e.g. acme/router@1. */
+  /** An integration installed in gateway-link's RECIPE_DIR, e.g. acme/hub@1: the first of its login recipes whose match fits the target, or with #id the one named. */
   recipe?: string;
-  /** A declarative recipe inline (wg-gateway-link docs/recipes.md). */
+  /** One login recipe inline, form or telnet (wg-gateway-link docs/recipes.md). */
   recipeDocument?: LoginRecipe;
   /** The plain form login, when no recipe is named. */
   form?: CredentialForm;
@@ -257,6 +257,79 @@ export type CredentialGrantUse = 'web' | 'shell' | 'rotate';
 
 /** Must be the stored credential's kind, or the use is refused. */
 export type CredentialKind = 'basic' | 'digest' | 'form' | 'ssh-password' | 'ssh-key' | 'telnet';
+
+/** A rotation's end: the person, the credential, the result and the version that holds the device's password now. Never a password. */
+export interface CredentialRotate {
+  event: string;
+  /** ok, rotated and proved; refused, the device and OpenBao keep the old password; error, see detail. */
+  result: CredentialRotateResult;
+  /** The KV version that holds the device's password now (for error, the new one). */
+  version: number;
+  /** Why, for a refusal or an error, and which versions hold what. */
+  detail?: string;
+  /** The grant's sub. */
+  person: string;
+  /** The grant's iss. */
+  issuer?: string;
+  /** The grant's tenant. */
+  tenant: string;
+  /** The grant's credential. */
+  credential: string;
+  /** The grant's device. */
+  device?: string;
+  use?: CredentialRotateUse;
+  /** The grant's jti. */
+  grant: string;
+  /** The grant's sid. */
+  sid?: string;
+  /** When, UTC, to the second. */
+  at: string;
+  gatewayId: LinkGatewayId;
+  /** The client id of the decision service that sent it. */
+  caller?: string;
+  /** The login recipe used. */
+  recipe?: string;
+  context?: AuditContext;
+}
+
+/** ok, rotated and proved; refused, the device and OpenBao keep the old password; error, see detail. */
+export type CredentialRotateResult = 'ok' | 'refused' | 'error';
+
+/** Audited before a rotation touches the device, once the next version is stored: both version numbers, so a crash from here on leaves the good one named. Never a password. */
+export interface CredentialRotateStart {
+  event: string;
+  /** The KV version with the password the device has now. */
+  oldVersion: number;
+  /** The KV version with the new one. */
+  newVersion: number;
+  /** The grant's sub. */
+  person: string;
+  /** The grant's iss. */
+  issuer?: string;
+  /** The grant's tenant. */
+  tenant: string;
+  /** The grant's credential. */
+  credential: string;
+  /** The grant's device. */
+  device?: string;
+  use?: CredentialRotateStartUse;
+  /** The grant's jti. */
+  grant: string;
+  /** The grant's sid. */
+  sid?: string;
+  /** When, UTC, to the second. */
+  at: string;
+  gatewayId: LinkGatewayId;
+  /** The client id of the decision service that sent it. */
+  caller?: string;
+  /** The login recipe used. */
+  recipe?: string;
+  context?: AuditContext;
+}
+
+export type CredentialRotateStartUse = 'web' | 'shell' | 'rotate';
+
+export type CredentialRotateUse = 'web' | 'shell' | 'rotate';
 
 /** The audit event for one use of a credential: a JSON log line, and a POST to the audit webhook where one is configured (signed with HMAC-SHA256 of the body in X-Audit-Signature). It never carries the secret, a cookie or a session id; a session is named by a short digest of its id, enough to tie its events together. */
 export interface CredentialUse {
@@ -333,9 +406,9 @@ export interface CredentialedCredential {
   username?: string;
   /** A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at most. */
   grant: string;
-  /** A login recipe installed in RECIPE_DIR, e.g. acme/router@1. */
+  /** An integration installed in gateway-link's RECIPE_DIR, e.g. acme/hub@1: the first of its login recipes whose match fits the target, or with #id the one named. */
   recipe?: string;
-  /** A declarative recipe inline (wg-gateway-link docs/recipes.md). */
+  /** One login recipe inline, form or telnet (wg-gateway-link docs/recipes.md). */
   recipeDocument?: LoginRecipe;
   /** The plain form login, when no recipe is named. */
   form?: CredentialedCredentialForm;
@@ -426,9 +499,9 @@ export interface ExecRequestCredential {
   username?: string;
   /** A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at most. */
   grant: string;
-  /** A login recipe installed in RECIPE_DIR, e.g. acme/router@1. */
+  /** An integration installed in gateway-link's RECIPE_DIR, e.g. acme/hub@1: the first of its login recipes whose match fits the target, or with #id the one named. */
   recipe?: string;
-  /** A declarative recipe inline (wg-gateway-link docs/recipes.md). */
+  /** One login recipe inline, form or telnet (wg-gateway-link docs/recipes.md). */
   recipeDocument?: LoginRecipe;
   /** The plain form login, when no recipe is named. */
   form?: ExecRequestCredentialForm;
@@ -844,72 +917,97 @@ export interface Login {
   clientVersion?: string | null;
 }
 
-/** A declarative login recipe. wg-gateway-link docs/recipes.md is the reference. */
+/** A login recipe in pulzr-package-sdk's integration format (its integration.schema.json, $defs.recipe), plus logout and rotate, gateway-link's own. wg-gateway-link docs/recipes.md is the reference. */
 export interface LoginRecipe {
-  recipe: unknown;
-  kind?: LoginRecipeKind;
-  steps?: LoginStep[];
-  inject?: LoginRecipeInject;
-  logout?: LoginRequest;
-  probe?: string;
-  idleSeconds?: number;
+  id: string;
+  title?: string;
+  /** Which of the device's servers it is for. */
+  match?: LoginRecipeMatch;
+  /** The fields of the manifest's credentials it uses; it is given no other. */
+  credentials?: string[];
+  form?: LoginRecipeForm;
+  /** The module answers login events: {} for now. */
+  wasm?: Record<string, unknown>;
+  /** A telnet sign-in: user at the login prompt, password at the password prompt, then success or failure. Literal text, matched case-insensitively at the end of what the device sent; never a pattern. */
   telnet?: LoginRecipeTelnet;
+  check?: LoginRecipeCheck;
+  /** The device's answer that ends the session (401 by default). */
+  expired?: LoginRecipeExpired;
+  /** gateway-link's own, until the format has one: one request on close, with captured values, never a credential. */
+  logout?: LoginRecipeLogout;
+  /** gateway-link's own, until the format has one: steps run on a session signed in with the current password that set the device's new one, named in their templates as {{credential.new_password}}. A fresh sign-in with it, and check, prove it. Form recipes with a check only. */
+  rotate?: LoginRecipeRotate;
 }
 
-export interface LoginRecipeInject {
-  headers?: Record<string, string>;
+export interface LoginRecipeCheck {
+  method?: LoginRecipeCheckMethod;
+  path: RecipePath;
+  status?: RecipeStatus;
 }
 
-export type LoginRecipeKind = 'form' | 'basic' | 'digest' | 'telnet';
+export type LoginRecipeCheckMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
+/** The device's answer that ends the session (401 by default). */
+export interface LoginRecipeExpired {
+  status?: RecipeStatus;
+  location?: string;
+  body?: string;
+}
+
+export interface LoginRecipeForm {
+  steps: RecipeStep[];
+  session?: LoginRecipeFormSession;
+}
+
+export interface LoginRecipeFormSession {
+  /** Replay the cookies the steps were given (default true). */
+  cookies?: boolean;
+  headers?: Record<string, RecipeTemplate>;
+}
+
+/** gateway-link's own, until the format has one: one request on close, with captured values, never a credential. */
+export interface LoginRecipeLogout {
+  method?: LoginRecipeLogoutMethod;
+  path: RecipePath;
+  headers?: Record<string, RecipeTemplate>;
+  body?: RecipeTemplate;
+}
+
+export type LoginRecipeLogoutMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+/** Which of the device's servers it is for. */
+export interface LoginRecipeMatch {
+  scheme?: LoginRecipeMatchScheme;
+  port?: number;
+  path?: RecipePath;
+}
+
+export type LoginRecipeMatchScheme = 'http' | 'https' | 'telnet';
+
+/** gateway-link's own, until the format has one: steps run on a session signed in with the current password that set the device's new one, named in their templates as {{credential.new_password}}. A fresh sign-in with it, and check, prove it. Form recipes with a check only. */
+export interface LoginRecipeRotate {
+  steps: RecipeStep[];
+  /** The new password gateway-link makes. */
+  password?: LoginRecipeRotatePassword;
+}
+
+/** The new password gateway-link makes. */
+export interface LoginRecipeRotatePassword {
+  length?: number;
+  symbols?: boolean;
+}
+
+/** A telnet sign-in: user at the login prompt, password at the password prompt, then success or failure. Literal text, matched case-insensitively at the end of what the device sent; never a pattern. */
 export interface LoginRecipeTelnet {
-  usernamePrompt?: string;
-  passwordPrompt?: string;
+  user: RecipeTemplate;
+  password: RecipeTemplate;
+  /** Default: login: or user name: */
+  login_prompt?: RecipePrompt;
+  /** Default: password: */
+  password_prompt?: RecipePrompt;
+  success?: RecipePrompt;
+  failure?: RecipePrompt;
 }
-
-export interface LoginRequest {
-  method?: LoginRequestMethod;
-  path: string;
-  query?: Record<string, unknown>;
-  headers?: Record<string, string>;
-  form?: Record<string, string>;
-  json?: unknown;
-  body?: string;
-}
-
-export type LoginRequestMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-
-export interface LoginStep {
-  method?: LoginStepMethod;
-  path: string;
-  query?: Record<string, unknown>;
-  headers?: Record<string, string>;
-  form?: Record<string, string>;
-  json?: unknown;
-  body?: string;
-  extract?: Record<string, LoginStepExtractValue>;
-  expect?: LoginStepExpect;
-}
-
-export interface LoginStepExpect {
-  status?: number[];
-  cookie?: string;
-  newCookie?: boolean;
-  bodyHas?: string;
-  bodyNot?: string;
-  locationNot?: string;
-}
-
-export interface LoginStepExtractValue {
-  from: LoginStepExtractValueFrom;
-  regex?: string;
-  pointer?: string;
-  name?: string;
-}
-
-export type LoginStepExtractValueFrom = 'body' | 'json' | 'header' | 'cookie';
-
-export type LoginStepMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 /** A MAC-48, lowercase, colon separated. */
 export type Mac = string;
@@ -1072,6 +1170,18 @@ export interface PowerPush {
 
 export type PowerPushInput = 'lost' | 'battery' | 'mains';
 
+export interface ProductSessionEnd {
+  /** The grants' `iss`: a sid is the issuer's own. */
+  issuer: string;
+}
+
+export interface ProductSessionEnded {
+  /** The device sessions ended. */
+  ended: number;
+  /** Of those, the ones whose device logout ran and was answered. */
+  signedOut: number;
+}
+
 /** The claim secret, presented with the claim's id. Every call a gateway makes after registering carries it in the body. */
 export interface Proof {
   claimId: ClaimId;
@@ -1211,6 +1321,43 @@ export interface Reboot {
 
 export type RebootCause = 'asked' | 'install' | 'health' | 'recovery' | 'power' | 'watchdog' | 'unknown';
 
+export interface RecipeCapture {
+  from: RecipeCaptureFrom;
+  after?: string;
+  before?: string;
+  pointer?: string;
+  name?: string;
+}
+
+export type RecipeCaptureFrom = 'body' | 'json' | 'header' | 'cookie' | 'location';
+
+export type RecipePath = string;
+
+export type RecipePrompt = string;
+
+export type RecipeStatus = number[];
+
+export interface RecipeStep {
+  method?: RecipeStepMethod;
+  path: RecipePath;
+  headers?: Record<string, RecipeTemplate>;
+  body?: RecipeTemplate;
+  capture?: Record<string, RecipeCapture>;
+  expect?: RecipeStepExpect;
+}
+
+export interface RecipeStepExpect {
+  status?: RecipeStatus;
+  cookie?: string;
+  body?: string;
+  not_body?: string;
+}
+
+export type RecipeStepMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+/** Text with placeholders: {{credential.<name>}}, {{var.<captured>}}, {{basic:<user>:<password>}}, and md5hex: sha1hex: sha256hex: b64: urlenc: json: before space-separated terms (credential.x, var.x, 'literal'), nestable. json: is the JSON-string inside of its input, without the quotes. */
+export type RecipeTemplate = string;
+
 /** A gateway announcing a claim. Grants nothing. */
 export interface Register {
   claimId: ClaimId;
@@ -1260,6 +1407,62 @@ export interface RestartResult {
   exitStatus: number | null;
   output: string;
 }
+
+export interface Rotate {
+  mgmtHost: IpAddress;
+  mgmtSshPort?: LinkPort;
+  /** The web UI's port. Unset, the model's default. */
+  mgmtUiPort?: LinkPort;
+  mgmtUiScheme?: RotateMgmtUiScheme;
+  /** The name the device's console certificate must carry (CONSOLE_CA_CERT_FILE signs it; CONSOLE_NAME_PATTERN bounds it). Unset, an https device is not verified. */
+  mgmtUiVerify?: string;
+  /** A key of the models catalog; selects the status and restart commands. */
+  model?: string;
+  sshUser?: string;
+  /** The host key the gateway reported for itself. Unset, the known_hosts file. */
+  sshHostKey?: SshPublicKeyLine;
+  /** A key from POST /ssh/keys. */
+  sshKeyId?: string;
+  /** An OpenSSH certificate for that key, signed by a CA the gateway trusts. */
+  sshCertificate?: string;
+  /** false never offers the fleet key to this gateway. */
+  fleetKey?: boolean;
+  credential: RotateCredential;
+  audit?: AuditContext;
+}
+
+export interface RotateCredential {
+  kind: string;
+  /** Unset, the stored credential's. No ':' for basic and digest. */
+  username?: string;
+  /** A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at most. */
+  grant: string;
+  /** An integration installed in gateway-link's RECIPE_DIR, e.g. acme/hub@1: the first of its login recipes whose match fits the target, or with #id the one named. */
+  recipe?: string;
+  /** One login recipe inline, form or telnet (wg-gateway-link docs/recipes.md). */
+  recipeDocument?: LoginRecipe;
+  /** The plain form login, when no recipe is named. */
+  form?: RotateCredentialForm;
+}
+
+/** The plain form login, when no recipe is named. */
+export interface RotateCredentialForm {
+  path?: string;
+  usernameField?: string;
+  passwordField?: string;
+}
+
+export type RotateMgmtUiScheme = 'http' | 'https';
+
+export interface Rotated {
+  rotated: boolean;
+  result: RotatedResult;
+  /** The KV version that holds the device's password now (for error, the new one). */
+  version: number;
+  detail: string;
+}
+
+export type RotatedResult = 'ok' | 'refused' | 'error';
 
 export interface SessionKey {
   keyId: string;
@@ -1329,9 +1532,9 @@ export interface SocksOpenCredential {
   username?: string;
   /** A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at most. */
   grant: string;
-  /** A login recipe installed in RECIPE_DIR, e.g. acme/router@1. */
+  /** An integration installed in gateway-link's RECIPE_DIR, e.g. acme/hub@1: the first of its login recipes whose match fits the target, or with #id the one named. */
   recipe?: string;
-  /** A declarative recipe inline (wg-gateway-link docs/recipes.md). */
+  /** One login recipe inline, form or telnet (wg-gateway-link docs/recipes.md). */
   recipeDocument?: LoginRecipe;
   /** The plain form login, when no recipe is named. */
   form?: SocksOpenCredentialForm;
@@ -1579,7 +1782,7 @@ export interface UiSessionEvent {
   caller?: string;
   target?: string;
   session: string;
-  /** On session.close; ended, the product session (the grant's sid) ended. */
+  /** On session.close; ended, the product session (the grant's sid) ended; expired, the device's answer matched the recipe's expired rule, so the session ended. */
   reason?: UiSessionEventReason;
   /** On session.close, whether the device's own logout ran and was answered. */
   signedOut?: boolean;
@@ -1590,8 +1793,8 @@ export interface UiSessionEvent {
 
 export type UiSessionEventEvent = 'session.open' | 'session.close';
 
-/** On session.close; ended, the product session (the grant's sid) ended. */
-export type UiSessionEventReason = 'closed' | 'idle' | 'ended';
+/** On session.close; ended, the product session (the grant's sid) ended; expired, the device's answer matched the recipe's expired rule, so the session ended. */
+export type UiSessionEventReason = 'closed' | 'idle' | 'ended' | 'expired';
 
 export interface UiSessionOpen {
   mgmtHost: IpAddress;
@@ -1626,9 +1829,9 @@ export interface UiSessionOpenCredential {
   username?: string;
   /** A CredentialGrant, as a signed JWT (compact form). Single use, and good for two minutes at most. */
   grant: string;
-  /** A login recipe installed in RECIPE_DIR, e.g. acme/router@1. */
+  /** An integration installed in gateway-link's RECIPE_DIR, e.g. acme/hub@1: the first of its login recipes whose match fits the target, or with #id the one named. */
   recipe?: string;
-  /** A declarative recipe inline (wg-gateway-link docs/recipes.md). */
+  /** One login recipe inline, form or telnet (wg-gateway-link docs/recipes.md). */
   recipeDocument?: LoginRecipe;
   /** The plain form login, when no recipe is named. */
   form?: UiSessionOpenCredentialForm;

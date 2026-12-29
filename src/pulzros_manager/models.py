@@ -34,6 +34,12 @@ CredentialGrantUse = Literal['web', 'shell', 'rotate']
 
 CredentialKind = Literal['basic', 'digest', 'form', 'ssh-password', 'ssh-key', 'telnet']
 
+CredentialRotateResult = Literal['ok', 'refused', 'error']
+
+CredentialRotateStartUse = Literal['web', 'shell', 'rotate']
+
+CredentialRotateUse = Literal['web', 'shell', 'rotate']
+
 CredentialUseKind = Literal['basic', 'digest', 'form', 'ssh-password', 'ssh-key', 'telnet']
 
 CredentialUseResult = Literal['ok', 'refused', 'error']
@@ -90,13 +96,11 @@ LockFactsBlockedItemKind = Literal['usb', 'ethernet', 'sim']
 
 LockFactsSimState = Literal['unpinned', 'absent', 'ok', 'mismatch']
 
-LoginRecipeKind = Literal['form', 'basic', 'digest', 'telnet']
+LoginRecipeCheckMethod = Literal['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 
-LoginRequestMethod = Literal['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+LoginRecipeLogoutMethod = Literal['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 
-LoginStepExtractValueFrom = Literal['body', 'json', 'header', 'cookie']
-
-LoginStepMethod = Literal['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+LoginRecipeMatchScheme = Literal['http', 'https', 'telnet']
 
 Mac = str
 
@@ -140,6 +144,22 @@ RakPowerWatchdogState = Literal['starting', 'fed', 'failing', 'absent']
 
 RebootCause = Literal['asked', 'install', 'health', 'recovery', 'power', 'watchdog', 'unknown']
 
+RecipeCaptureFrom = Literal['body', 'json', 'header', 'cookie', 'location']
+
+RecipePath = str
+
+RecipePrompt = str
+
+RecipeStatus = list[int]
+
+RecipeStepMethod = Literal['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+
+RecipeTemplate = str
+
+RotateMgmtUiScheme = Literal['http', 'https']
+
+RotatedResult = Literal['ok', 'refused', 'error']
+
 SocksAllowEntry = Any
 
 SocksOpenCredentialKind = Literal['ssh-key', 'ssh-password']
@@ -168,7 +188,7 @@ ThreadRole = Literal['disabled', 'detached', 'child', 'router', 'leader']
 
 UiSessionEventEvent = Literal['session.open', 'session.close']
 
-UiSessionEventReason = Literal['closed', 'idle', 'ended']
+UiSessionEventReason = Literal['closed', 'idle', 'ended', 'expired']
 
 UiSessionOpenCredentialKind = Literal['basic', 'digest', 'form']
 
@@ -373,6 +393,47 @@ class CredentialGrant(TypedDict):
     device: str
     sid: str
     use: CredentialGrantUse
+
+
+class CredentialRotate(TypedDict):
+    """A rotation's end: the person, the credential, the result and the version that holds the device's password now. Never a password."""
+    event: str
+    result: CredentialRotateResult
+    version: int
+    detail: NotRequired[str]
+    person: str
+    issuer: NotRequired[str]
+    tenant: str
+    credential: str
+    device: NotRequired[str]
+    use: NotRequired[CredentialRotateUse]
+    grant: str
+    sid: NotRequired[str]
+    at: str
+    gatewayId: LinkGatewayId
+    caller: NotRequired[str]
+    recipe: NotRequired[str]
+    context: NotRequired[AuditContext]
+
+
+class CredentialRotateStart(TypedDict):
+    """Audited before a rotation touches the device, once the next version is stored: both version numbers, so a crash from here on leaves the good one named. Never a password."""
+    event: str
+    oldVersion: int
+    newVersion: int
+    person: str
+    issuer: NotRequired[str]
+    tenant: str
+    credential: str
+    device: NotRequired[str]
+    use: NotRequired[CredentialRotateStartUse]
+    grant: str
+    sid: NotRequired[str]
+    at: str
+    gatewayId: LinkGatewayId
+    caller: NotRequired[str]
+    recipe: NotRequired[str]
+    context: NotRequired[AuditContext]
 
 
 class CredentialUse(TypedDict):
@@ -805,58 +866,78 @@ class Login(TypedDict):
 
 
 class LoginRecipe(TypedDict):
-    """A declarative login recipe. wg-gateway-link docs/recipes.md is the reference."""
-    recipe: Any
-    kind: NotRequired[LoginRecipeKind]
-    steps: NotRequired[list[LoginStep]]
-    inject: NotRequired[LoginRecipeInject]
-    logout: NotRequired[LoginRequest]
-    probe: NotRequired[str]
-    idleSeconds: NotRequired[int]
+    """A login recipe in pulzr-package-sdk's integration format (its integration.schema.json, $defs.recipe), plus logout and rotate, gateway-link's own. wg-gateway-link docs/recipes.md is the reference."""
+    id: str
+    title: NotRequired[str]
+    match: NotRequired[LoginRecipeMatch]
+    credentials: NotRequired[list[str]]
+    form: NotRequired[LoginRecipeForm]
+    wasm: NotRequired[dict[str, Any]]
     telnet: NotRequired[LoginRecipeTelnet]
+    check: NotRequired[LoginRecipeCheck]
+    expired: NotRequired[LoginRecipeExpired]
+    logout: NotRequired[LoginRecipeLogout]
+    rotate: NotRequired[LoginRecipeRotate]
 
 
-class LoginRecipeInject(TypedDict):
-    headers: NotRequired[dict[str, str]]
+class LoginRecipeCheck(TypedDict):
+    method: NotRequired[LoginRecipeCheckMethod]
+    path: RecipePath
+    status: NotRequired[RecipeStatus]
+
+
+class LoginRecipeExpired(TypedDict):
+    """The device's answer that ends the session (401 by default)."""
+    status: NotRequired[RecipeStatus]
+    location: NotRequired[str]
+    body: NotRequired[str]
+
+
+class LoginRecipeForm(TypedDict):
+    steps: list[RecipeStep]
+    session: NotRequired[LoginRecipeFormSession]
+
+
+class LoginRecipeFormSession(TypedDict):
+    cookies: NotRequired[bool]
+    headers: NotRequired[dict[str, RecipeTemplate]]
+
+
+class LoginRecipeLogout(TypedDict):
+    """gateway-link's own, until the format has one: one request on close, with captured values, never a credential."""
+    method: NotRequired[LoginRecipeLogoutMethod]
+    path: RecipePath
+    headers: NotRequired[dict[str, RecipeTemplate]]
+    body: NotRequired[RecipeTemplate]
+
+
+class LoginRecipeMatch(TypedDict):
+    """Which of the device's servers it is for."""
+    scheme: NotRequired[LoginRecipeMatchScheme]
+    port: NotRequired[int]
+    path: NotRequired[RecipePath]
+
+
+class LoginRecipeRotate(TypedDict):
+    """gateway-link's own, until the format has one: steps run on a session signed in with the current password that set the device's new one, named in their templates as {{credential.new_password}}. A fresh sign-in with it, and check, prove it. Form recipes with a check only."""
+    steps: list[RecipeStep]
+    password: NotRequired[LoginRecipeRotatePassword]
+
+
+class LoginRecipeRotatePassword(TypedDict):
+    """The new password gateway-link makes."""
+    length: NotRequired[int]
+    symbols: NotRequired[bool]
 
 
 class LoginRecipeTelnet(TypedDict):
-    usernamePrompt: NotRequired[str]
-    passwordPrompt: NotRequired[str]
-
-
-class LoginRequest(TypedDict):
-    method: NotRequired[LoginRequestMethod]
-    path: str
-    query: NotRequired[dict[str, Any]]
-    headers: NotRequired[dict[str, str]]
-    form: NotRequired[dict[str, str]]
-    json: NotRequired[Any]
-    body: NotRequired[str]
-
-
-class LoginStep(TypedDict):
-    method: NotRequired[LoginStepMethod]
-    path: str
-    query: NotRequired[dict[str, Any]]
-    headers: NotRequired[dict[str, str]]
-    form: NotRequired[dict[str, str]]
-    json: NotRequired[Any]
-    body: NotRequired[str]
-    extract: NotRequired[dict[str, LoginStepExtractValue]]
-    expect: NotRequired[LoginStepExpect]
-
-
-class LoginStepExpect(TypedDict):
-    status: NotRequired[list[int]]
-    cookie: NotRequired[str]
-    newCookie: NotRequired[bool]
-    bodyHas: NotRequired[str]
-    bodyNot: NotRequired[str]
-    locationNot: NotRequired[str]
-
-
-LoginStepExtractValue = TypedDict('LoginStepExtractValue', {'from': 'LoginStepExtractValueFrom', 'regex': 'NotRequired[str]', 'pointer': 'NotRequired[str]', 'name': 'NotRequired[str]'})
+    """A telnet sign-in: user at the login prompt, password at the password prompt, then success or failure. Literal text, matched case-insensitively at the end of what the device sent; never a pattern."""
+    user: RecipeTemplate
+    password: RecipeTemplate
+    login_prompt: NotRequired[RecipePrompt]
+    password_prompt: NotRequired[RecipePrompt]
+    success: NotRequired[RecipePrompt]
+    failure: NotRequired[RecipePrompt]
 
 
 class ManagerSettings(TypedDict):
@@ -989,6 +1070,15 @@ class PowerPush(TypedDict):
     battery: NotRequired[Battery]
 
 
+class ProductSessionEnd(TypedDict):
+    issuer: str
+
+
+class ProductSessionEnded(TypedDict):
+    ended: int
+    signedOut: int
+
+
 class Proof(TypedDict):
     """The claim secret, presented with the claim's id. Every call a gateway makes after registering carries it in the body."""
     claimId: ClaimId
@@ -1092,6 +1182,25 @@ class Reboot(TypedDict):
     at: NotRequired[UnixTime | None]
 
 
+RecipeCapture = TypedDict('RecipeCapture', {'from': 'RecipeCaptureFrom', 'after': 'NotRequired[str]', 'before': 'NotRequired[str]', 'pointer': 'NotRequired[str]', 'name': 'NotRequired[str]'})
+
+
+class RecipeStep(TypedDict):
+    method: NotRequired[RecipeStepMethod]
+    path: RecipePath
+    headers: NotRequired[dict[str, RecipeTemplate]]
+    body: NotRequired[RecipeTemplate]
+    capture: NotRequired[dict[str, RecipeCapture]]
+    expect: NotRequired[RecipeStepExpect]
+
+
+class RecipeStepExpect(TypedDict):
+    status: NotRequired[RecipeStatus]
+    cookie: NotRequired[str]
+    body: NotRequired[str]
+    not_body: NotRequired[str]
+
+
 class Register(TypedDict):
     """A gateway announcing a claim. Grants nothing."""
     claimId: ClaimId
@@ -1135,6 +1244,45 @@ class ResponseResult(TypedDict):
 class RestartResult(TypedDict):
     exitStatus: int | None
     output: str
+
+
+class Rotate(TypedDict):
+    mgmtHost: IpAddress
+    mgmtSshPort: NotRequired[LinkPort]
+    mgmtUiPort: NotRequired[LinkPort]
+    mgmtUiScheme: NotRequired[RotateMgmtUiScheme]
+    mgmtUiVerify: NotRequired[str]
+    model: NotRequired[str]
+    sshUser: NotRequired[str]
+    sshHostKey: NotRequired[SshPublicKeyLine]
+    sshKeyId: NotRequired[str]
+    sshCertificate: NotRequired[str]
+    fleetKey: NotRequired[bool]
+    credential: RotateCredential
+    audit: NotRequired[AuditContext]
+
+
+class RotateCredential(TypedDict):
+    kind: str
+    username: NotRequired[str]
+    grant: str
+    recipe: NotRequired[str]
+    recipeDocument: NotRequired[LoginRecipe]
+    form: NotRequired[RotateCredentialForm]
+
+
+class RotateCredentialForm(TypedDict):
+    """The plain form login, when no recipe is named."""
+    path: NotRequired[str]
+    usernameField: NotRequired[str]
+    passwordField: NotRequired[str]
+
+
+class Rotated(TypedDict):
+    rotated: bool
+    result: RotatedResult
+    version: int
+    detail: str
 
 
 class SessionKey(TypedDict):

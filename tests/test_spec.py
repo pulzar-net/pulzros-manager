@@ -28,6 +28,8 @@ EXAMPLES = {
     'link-ui-session.json': 'link.yaml#/$defs/UiSessionOpen',
     'link-socks-open.json': 'link.yaml#/$defs/SocksOpen',
     'credential-use.json': 'link.yaml#/$defs/CredentialUse',
+    'credential-rotate.json': 'link.yaml#/$defs/CredentialRotate',
+    'link-rotate.json': 'link.yaml#/$defs/Rotate',
     'credential-grant.json': 'link.yaml#/$defs/CredentialGrant',
     'gate-login.json': 'gate.yaml#/$defs/Login',
     'gate-connection.json': 'gate.yaml#/$defs/Connection',
@@ -118,7 +120,7 @@ def test_a_credential_is_write_only():
     assert 'secret' not in link['Credential']['properties']
     assert link['Credential']['properties']['grant']['writeOnly'] is True
     assert link['StoredCredential']['properties']['secret']['writeOnly'] is True
-    for name in ('CredentialUse', 'UiSessionEvent'):
+    for name in ('CredentialUse', 'CredentialRotateStart', 'CredentialRotate', 'UiSessionEvent'):
         assert not {'secret', 'password', 'cookie', 'sessionId'} & set(link[name]['properties'])
 
 

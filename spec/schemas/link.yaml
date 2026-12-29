@@ -38,11 +38,14 @@ $defs:
         maxLength: 8192
         writeOnly: true
       recipe:
-        description: A login recipe installed in RECIPE_DIR, e.g. acme/router@1.
+        description: >
+          An integration installed in gateway-link's RECIPE_DIR, e.g.
+          acme/hub@1: the first of its login recipes whose match fits the
+          target, or with #id the one named.
         type: string
-        pattern: '^[a-z0-9][a-z0-9._-]{0,63}(/[a-z0-9][a-z0-9._-]{0,63})?(@[0-9A-Za-z.+-]{1,32})?$'
+        pattern: '^[a-z0-9][a-z0-9._-]{0,63}(/[a-z0-9][a-z0-9._-]{0,63})?(@[0-9A-Za-z.+-]{1,32})?(#[a-z_][a-z0-9_-]{0,63})?$'
       recipeDocument:
-        description: A declarative recipe inline (wg-gateway-link docs/recipes.md).
+        description: One login recipe inline, form or telnet (wg-gateway-link docs/recipes.md).
         $ref: '#/$defs/LoginRecipe'
       form:
         description: The plain form login, when no recipe is named.
@@ -171,68 +174,190 @@ $defs:
       type: [string, number, boolean]
 
   LoginRecipe:
-    description: A declarative login recipe. wg-gateway-link docs/recipes.md is the reference.
+    description: >
+      A login recipe in pulzr-package-sdk's integration format (its
+      integration.schema.json, $defs.recipe), plus logout and rotate,
+      gateway-link's own. wg-gateway-link docs/recipes.md is the reference.
     type: object
-    required: [recipe]
+    required: [id]
+    oneOf:
+      - required: [form]
+      - required: [wasm]
+      - required: [telnet]
     properties:
-      recipe: {const: 1}
-      kind: {type: string, enum: [form, basic, digest, telnet], default: form}
-      steps:
+      id: {type: string, pattern: '^[a-z_][a-z0-9_-]{0,63}$'}
+      title: {type: string, maxLength: 80}
+      match:
+        description: Which of the device's servers it is for.
+        type: object
+        properties:
+          scheme: {enum: [http, https, telnet]}
+          port: {type: integer, minimum: 1, maximum: 65535}
+          path: {$ref: '#/$defs/RecipePath'}
+        additionalProperties: false
+      credentials:
+        description: The fields of the manifest's credentials it uses; it is given no other.
         type: array
-        maxItems: 8
-        items: {$ref: '#/$defs/LoginStep'}
-      inject:
+        uniqueItems: true
+        items: {type: string, pattern: '^[a-z_][a-z0-9_]{0,63}$'}
+      form:
         type: object
+        required: [steps]
         properties:
-          headers: {type: object, additionalProperties: {type: string}}
+          steps:
+            type: array
+            minItems: 1
+            maxItems: 16
+            items: {$ref: '#/$defs/RecipeStep'}
+          session:
+            type: object
+            properties:
+              cookies: {type: boolean, description: Replay the cookies the steps were given (default true).}
+              headers:
+                type: object
+                additionalProperties: {$ref: '#/$defs/RecipeTemplate'}
+            additionalProperties: false
         additionalProperties: false
-      logout: {$ref: '#/$defs/LoginRequest'}
-      probe: {type: string, pattern: '^/', default: /}
-      idleSeconds: {type: integer, minimum: 30, maximum: 1800}
+      wasm:
+        description: 'The module answers login events: {} for now.'
+        type: object
+        additionalProperties: false
       telnet:
+        description: >
+          A telnet sign-in: user at the login prompt, password at the password
+          prompt, then success or failure. Literal text, matched
+          case-insensitively at the end of what the device sent; never a
+          pattern.
+        type: object
+        required: [user, password]
+        properties:
+          user: {$ref: '#/$defs/RecipeTemplate'}
+          password: {$ref: '#/$defs/RecipeTemplate'}
+          login_prompt: {$ref: '#/$defs/RecipePrompt', description: 'Default: login: or user name:'}
+          password_prompt: {$ref: '#/$defs/RecipePrompt', description: 'Default: password:'}
+          success: {$ref: '#/$defs/RecipePrompt'}
+          failure: {$ref: '#/$defs/RecipePrompt'}
+        additionalProperties: false
+      check:
+        type: object
+        required: [path]
+        properties:
+          method: {enum: [GET, POST, PUT, PATCH, DELETE]}
+          path: {$ref: '#/$defs/RecipePath'}
+          status: {$ref: '#/$defs/RecipeStatus'}
+        additionalProperties: false
+      expired:
+        description: The device's answer that ends the session (401 by default).
         type: object
         properties:
-          usernamePrompt: {type: string, minLength: 1, maxLength: 64}
-          passwordPrompt: {type: string, minLength: 1, maxLength: 64}
+          status: {$ref: '#/$defs/RecipeStatus'}
+          location: {type: string}
+          body: {type: string}
         additionalProperties: false
+      logout:
+        description: "gateway-link's own, until the format has one: one request on close, with captured values, never a credential."
+        type: object
+        required: [path]
+        properties:
+          method: {enum: [GET, POST, PUT, PATCH, DELETE]}
+          path: {$ref: '#/$defs/RecipePath'}
+          headers:
+            type: object
+            additionalProperties: {$ref: '#/$defs/RecipeTemplate'}
+          body: {$ref: '#/$defs/RecipeTemplate'}
+        additionalProperties: false
+      rotate:
+        description: >
+          gateway-link's own, until the format has one: steps run on a session
+          signed in with the current password that set the device's new one,
+          named in their templates as {{credential.new_password}}. A fresh
+          sign-in with it, and check, prove it. Form recipes with a check only.
+        type: object
+        required: [steps]
+        properties:
+          steps:
+            type: array
+            minItems: 1
+            maxItems: 16
+            items: {$ref: '#/$defs/RecipeStep'}
+          password:
+            description: The new password gateway-link makes.
+            type: object
+            properties:
+              length: {type: integer, minimum: 12, maximum: 64, default: 24}
+              symbols: {type: boolean, default: false}
+            additionalProperties: false
+        additionalProperties: false
+    additionalProperties: false
 
-  LoginRequest:
+  RecipePath:
+    type: string
+    pattern: '^/(?!/)[^\r\n]*$'
+
+  RecipeTemplate:
+    description: >
+      Text with placeholders: {{credential.<name>}}, {{var.<captured>}},
+      {{basic:<user>:<password>}}, and md5hex: sha1hex: sha256hex: b64:
+      urlenc: json: before space-separated terms (credential.x, var.x,
+      'literal'), nestable. json: is the JSON-string inside of its input,
+      without the quotes.
+    type: string
+
+  RecipeStatus:
+    type: array
+    items: {type: integer, minimum: 100, maximum: 599}
+
+  RecipePrompt:
+    type: string
+    minLength: 1
+    maxLength: 64
+    pattern: '\S'
+
+  RecipeStep:
     type: object
     required: [path]
     properties:
-      method: {type: string, enum: [GET, POST, PUT, PATCH, DELETE], default: GET}
-      path: {type: string, pattern: '^/'}
-      query: {type: object}
-      headers: {type: object, additionalProperties: {type: string}}
-      form: {type: object, additionalProperties: {type: string}}
-      json: {}
-      body: {type: string}
-
-  LoginStep:
-    allOf:
-      - $ref: '#/$defs/LoginRequest'
-      - type: object
+      method: {enum: [GET, POST, PUT, PATCH, DELETE]}
+      path: {$ref: '#/$defs/RecipePath'}
+      headers:
+        type: object
+        additionalProperties: {$ref: '#/$defs/RecipeTemplate'}
+      body: {$ref: '#/$defs/RecipeTemplate'}
+      capture:
+        type: object
+        propertyNames: {pattern: '^[a-z_][a-z0-9_]{0,63}$'}
+        additionalProperties: {$ref: '#/$defs/RecipeCapture'}
+      expect:
+        type: object
         properties:
-          extract:
-            type: object
-            propertyNames: {pattern: '^[A-Za-z0-9_]{1,64}$'}
-            additionalProperties:
-              type: object
-              required: [from]
-              properties:
-                from: {type: string, enum: [body, json, header, cookie]}
-                regex: {type: string, maxLength: 512}
-                pointer: {type: string}
-                name: {type: string}
-          expect:
-            type: object
-            properties:
-              status: {type: array, items: {type: integer, minimum: 100, maximum: 599}}
-              cookie: {type: string}
-              newCookie: {type: boolean}
-              bodyHas: {type: string, maxLength: 512}
-              bodyNot: {type: string, maxLength: 512}
-              locationNot: {type: string, maxLength: 512}
+          status: {$ref: '#/$defs/RecipeStatus'}
+          cookie: {type: string}
+          body: {type: string}
+          not_body: {type: string}
+        additionalProperties: false
+    additionalProperties: false
+
+  RecipeCapture:
+    type: object
+    required: [from]
+    oneOf:
+      - properties: {from: {const: body}}
+        required: [after, before]
+      - properties: {from: {const: json}}
+        required: [pointer]
+      - properties: {from: {enum: [header, cookie]}}
+        required: [name]
+      - properties: {from: {const: location}}
+    properties:
+      from: {enum: [body, json, header, cookie, location]}
+      after: {type: string, minLength: 1}
+      before: {type: string, minLength: 1}
+      pointer: {type: string, pattern: '^(/.*)?$'}
+      name: {type: string, minLength: 1}
+    dependentRequired:
+      after: [before]
+      before: [after]
+    additionalProperties: false
 
   LinkTarget:
     type: object
@@ -438,6 +563,42 @@ $defs:
       closed: {const: true}
       signedOut: {type: boolean, description: Whether the device's own logout ran and was answered.}
 
+  ProductSessionEnd:
+    type: object
+    required: [issuer]
+    properties:
+      issuer: {type: string, maxLength: 512, description: "The grants' `iss`: a sid is the issuer's own."}
+    additionalProperties: false
+
+  ProductSessionEnded:
+    type: object
+    required: [ended, signedOut]
+    properties:
+      ended: {type: integer, minimum: 0, description: The device sessions ended.}
+      signedOut: {type: integer, minimum: 0, description: "Of those, the ones whose device logout ran and was answered."}
+
+  Rotate:
+    allOf:
+      - $ref: '#/$defs/LinkTarget'
+      - type: object
+        required: [credential]
+        properties:
+          credential:
+            allOf:
+              - $ref: '#/$defs/Credential'
+              - properties:
+                  kind: {const: form}
+          audit: {$ref: '#/$defs/AuditContext'}
+
+  Rotated:
+    type: object
+    required: [rotated, result, version, detail]
+    properties:
+      rotated: {type: boolean}
+      result: {type: string, enum: [ok, refused, error]}
+      version: {type: integer, description: "The KV version that holds the device's password now (for error, the new one)."}
+      detail: {type: string}
+
   HubPeer:
     description: >
       A gateway (no `reach`) or a person's device (`reach`: the gateway
@@ -623,6 +784,67 @@ $defs:
         type: string
       context: {$ref: '#/$defs/AuditContext'}
 
+  CredentialRotateStart:
+    description: >
+      Audited before a rotation touches the device, once the next version is
+      stored: both version numbers, so a crash from here on leaves the good
+      one named. Never a password.
+    type: object
+    required: [event, at, gatewayId, oldVersion, newVersion, person, tenant, credential, grant]
+    properties:
+      event: {const: credential.rotate.start}
+      oldVersion: {type: integer, description: The KV version with the password the device has now.}
+      newVersion: {type: integer, description: The KV version with the new one.}
+      person: {type: string, description: The grant's sub.}
+      issuer: {type: string, description: The grant's iss.}
+      tenant: {type: string, description: The grant's tenant.}
+      credential: {type: string, description: The grant's credential.}
+      device: {type: string, description: The grant's device.}
+      use: {type: string, enum: [web, shell, rotate]}
+      grant: {type: string, description: The grant's jti.}
+      sid: {type: string, description: The grant's sid.}
+      at:
+        description: When, UTC, to the second.
+        type: string
+        pattern: '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$'
+      gatewayId: {$ref: '#/$defs/LinkGatewayId'}
+      caller: {type: string, description: The client id of the decision service that sent it.}
+      recipe: {type: string, description: The login recipe used.}
+      context: {$ref: '#/$defs/AuditContext'}
+
+  CredentialRotate:
+    description: >
+      A rotation's end: the person, the credential, the result and the
+      version that holds the device's password now. Never a password.
+    type: object
+    required: [event, at, gatewayId, result, version, person, tenant, credential, grant]
+    properties:
+      event: {const: credential.rotate}
+      result:
+        description: ok, rotated and proved; refused, the device and OpenBao keep the old password; error, see detail.
+        type: string
+        enum: [ok, refused, error]
+      version: {type: integer, description: "The KV version that holds the device's password now (for error, the new one)."}
+      detail:
+        description: Why, for a refusal or an error, and which versions hold what.
+        type: string
+      person: {type: string, description: The grant's sub.}
+      issuer: {type: string, description: The grant's iss.}
+      tenant: {type: string, description: The grant's tenant.}
+      credential: {type: string, description: The grant's credential.}
+      device: {type: string, description: The grant's device.}
+      use: {type: string, enum: [web, shell, rotate]}
+      grant: {type: string, description: The grant's jti.}
+      sid: {type: string, description: The grant's sid.}
+      at:
+        description: When, UTC, to the second.
+        type: string
+        pattern: '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$'
+      gatewayId: {$ref: '#/$defs/LinkGatewayId'}
+      caller: {type: string, description: The client id of the decision service that sent it.}
+      recipe: {type: string, description: The login recipe used.}
+      context: {$ref: '#/$defs/AuditContext'}
+
   UiSessionEvent:
     description: The audit events that follow a device web UI session after its credential.use.
     type: object
@@ -639,9 +861,12 @@ $defs:
       target: {type: string}
       session: {type: string, pattern: '^[0-9a-f]{12}$'}
       reason:
-        description: On session.close; ended, the product session (the grant's sid) ended.
+        description: >
+          On session.close; ended, the product session (the grant's sid)
+          ended; expired, the device's answer matched the recipe's expired
+          rule, so the session ended.
         type: string
-        enum: [closed, idle, ended]
+        enum: [closed, idle, ended, expired]
       signedOut:
         description: On session.close, whether the device's own logout ran and was answered.
         type: boolean
