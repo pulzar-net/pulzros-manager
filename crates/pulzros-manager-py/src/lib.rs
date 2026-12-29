@@ -119,6 +119,13 @@ fn claims_collect_expired(collected_at: Option<f64>, now: f64) -> bool {
     claims::collect_expired(collected_at, now)
 }
 
+/// A gateway's labels checked, or Refused (400) saying why not.
+#[pyfunction]
+fn claims_labels(labels_json: &str) -> PyResult<String> {
+    let labels = claims::labels(&parse(labels_json)?).map_err(|e| refused(e, 400))?;
+    Ok(Value::Object(labels).to_string())
+}
+
 #[pyfunction]
 fn claims_qr(manager: &str, cid: &str) -> String {
     claims::qr(manager, cid)
@@ -725,10 +732,10 @@ mod _core {
     use super::{
         InvalidSignature, Refused, SigningKey, SshCa, VerifyingKey, X509Ca, claims_claim_id,
         claims_collect_expired, claims_commitment, claims_eui, claims_from_scan,
-        claims_hello_message, claims_new_claim, claims_offline_qr, claims_parse_qr, claims_prove,
-        claims_qr, claims_scan_commitment, claims_sign_hello, claims_state, claims_verify_hello,
-        console_api_path, console_ca_console_name, console_redacted, console_reply_json,
-        console_request_body, console_request_headers, console_session_headers,
+        claims_hello_message, claims_labels, claims_new_claim, claims_offline_qr, claims_parse_qr,
+        claims_prove, claims_qr, claims_scan_commitment, claims_sign_hello, claims_state,
+        claims_verify_hello, console_api_path, console_ca_console_name, console_redacted,
+        console_reply_json, console_request_body, console_request_headers, console_session_headers,
         console_sign_in_body, console_sign_in_outcome, lan_announces, lan_iso_time, lan_lan,
         mgmt_answer_for, mgmt_gateway, mgmt_is_op, mgmt_outcome, mgmt_parse_push, mgmt_parse_state,
         mgmt_request, oui_files_needed, oui_hex, oui_join, ssh_keys_blob_of, ssh_keys_fingerprint,

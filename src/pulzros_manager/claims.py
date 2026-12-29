@@ -17,6 +17,7 @@ code a manager written in Rust calls.
 
 from __future__ import annotations
 
+import json
 import re
 import time
 from dataclasses import dataclass
@@ -103,6 +104,20 @@ def prove(secret: object, stored: str, *, allow_prefix: bool = False) -> Proof:
 def state(adopted: bool, collected: bool) -> str:
     """The word a gateway and a person see for a claim."""
     return _core.claims_state(bool(adopted), bool(collected))
+
+
+def labels(value: object) -> dict:
+    """A gateway's labels as given, checked: up to 32, each named
+    `[a-z0-9][a-z0-9._/-]{0,62}`, each text of up to 256 characters with no
+    control characters. None is none. ValueError says why not."""
+    try:
+        text = json.dumps(value)
+    except (TypeError, ValueError):
+        raise ValueError('labels is an object of up to 32 labels.') from None
+    try:
+        return json.loads(_core.claims_labels(text))
+    except _core.Refused as e:
+        raise ValueError(e.args[0]) from None
 
 
 def collect_expired(collected_at: float | None, now: float | None = None) -> bool:

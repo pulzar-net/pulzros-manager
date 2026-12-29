@@ -76,6 +76,8 @@ Ipv4 = str
 
 Ipv4Cidr = str
 
+Labels = dict[str, str]
+
 LanClientPolicy = Literal['parkeze', 'internet']
 
 LanExposedItemProto = Literal['tcp', 'udp']
@@ -239,9 +241,13 @@ class Addressing(TypedDict):
 
 
 class AdoptByCode(TypedDict):
-    """The older path, a gateway adopting itself with a single-use code."""
+    """A gateway spending a single-use code on the claim it registered, proved as every later call is."""
+    claimId: ClaimId
+    secret: ClaimSecret
     code: str
     eui: Eui
+    name: NotRequired[str]
+    labels: NotRequired[Labels]
 
 
 class Answer(TypedDict):
@@ -290,6 +296,7 @@ class Bundle(TypedDict):
     recoveryPublicKey: str
     mqtt: MqttLogin
     manager: NotRequired[ManagerSettings]
+    labels: NotRequired[Labels]
 
 
 class ChannelOpen(TypedDict):

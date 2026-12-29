@@ -32,6 +32,8 @@ Answer = tuple[int, dict]
 # fresh, so a stranger cannot void a working gateway's QR by registering.
 QUIET_CLAIM = 3 * 3600
 REVOKED = 'That claim was revoked when this gateway changed hands. Generate a new claim on the gateway.'
+# A release from before claims adopts with a code alone: refused, the code unspent.
+NO_CLAIM_FOR_CODE = 'This version of PulzrOS cannot adopt with a code. Scan the code it shows instead.'
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,9 @@ class Claim:
     # whoever had it before.
     current: bool = False
     source: str = 'device'
+    # Past the window a pending claim may be adopted in (the store's to
+    # decide): it can no longer be adopted, nor spend a code.
+    expired: bool = False
 
     @property
     def state(self) -> str:
@@ -105,9 +110,18 @@ class Hooks(Protocol):
         collection, so a broker password can be minted at the moment it is
         handed over rather than stored."""
 
-    def adopt_by_code(self, code: str, eui: str, client_ip: str | None) -> dict:
-        """A gateway claiming itself with a code a person made. The answer, or
-        Refusal."""
+    def adopt_by_code(self, code: str, claim: Claim, name: str | None, labels: dict,
+                      client_ip: str | None) -> dict:
+        """Spend a code a person made on this claim, which the gateway proved,
+        and adopt the claim into the code's organization as a scan would.
+        `labels` are the gateway's own, already checked. Returns the labels
+        the gateway is to hold, the code's winning over the gateway's; or
+        Refusal: 403 for a code that is wrong, spent, expired or pinned to
+        another gateway (one message for all), 409 for a claim that cannot be
+        taken. Asked again for a claim this code adopted, answer the same and
+        spend nothing. A claim adopted some other way (a scan, another code)
+        is 403, and the code stays unspent. Return only once the claim is
+        adopted: one that is not gets no bundle, and the gateway a 500."""
 
     def report(self, claim: Claim, gateway: dict, cleaned: dict, raw: dict, backhaul: str | None,
                client_ip: str | None) -> dict:
@@ -249,6 +263,16 @@ class Manager:
         self.store.touch_claim(cid)
         if not claim.adopted:
             return 200, {'state': 'pending'}
+        return self.collect(claim)
+
+    def collect(self, claim: Claim, **more: Any) -> Answer:
+        """The bundle of an adopted claim whose secret the caller proved, and
+        `more` with it."""
+        if not claim.adopted:
+            # Only a hook that answered without adopting gets here: a broker
+            # password for a gateway nobody adopted must never be the result.
+            self.log('claim.not-adopted', {'claim': claim.claim_id[:4], 'eui': claim.eui})
+            return 500, {'error': 'The manager answered without adopting this gateway.'}
         if not claim.current:
             return _no_such_claim()
         # Each collection mints a broker password, so past the retry window
@@ -256,9 +280,9 @@ class Manager:
         if claims.collect_expired(claim.collected_at, self.clock()):
             return 409, {'error': 'This gateway collected its bundle already.', 'state': 'collected'}
         bundle = self.hooks.bundle(claim)
-        self.store.collected(cid)
-        self.log('claim.collected', {'claim': cid[:4], 'eui': claim.eui})
-        return 200, {**bundle, 'state': 'adopted'}
+        self.store.collected(claim.claim_id)
+        self.log('claim.collected', {'claim': claim.claim_id[:4], 'eui': claim.eui})
+        return 200, {**bundle, **more, 'state': 'adopted'}
 
     def hello(self, body: dict) -> Answer:
         """An app's signed hello from a gateway it found nearby: the claim id
@@ -278,13 +302,37 @@ class Manager:
         return 200, {'verified': True, 'claimId': claim.claim_id, 'state': claim.state}
 
     def adopt(self, body: dict, client_ip: str | None) -> Answer:
+        """A gateway spending a code a person made on its own claim: what a
+        scan does, with the code standing in for the person. The answer is
+        the bundle claim/poll hands over, plus the gateway's labels, and the
+        same request gets it again inside the retry window."""
         eui = claims.eui(body.get('eui'))
-        code = str(body.get('code') or '').strip().upper()
         if not eui:
             return 400, {'error': 'eui must be a 16-character EUI.'}
+        cid = claims.claim_id(body.get('claimId'))
+        if not cid or not str(body.get('secret') or '').strip():
+            return 400, {'error': NO_CLAIM_FOR_CODE}
+        code = str(body.get('code') or '').strip().upper()
         if not code:
             return 400, {'error': 'A code is required.'}
-        return 200, self.hooks.adopt_by_code(code, eui, client_ip)
+        try:
+            own = claims.labels(body.get('labels'))
+        except ValueError as e:
+            return 400, {'error': str(e)}
+        claim = self.store.claim(cid)
+        # One answer for every way of not being this gateway's live claim;
+        # none of them spends the code.
+        if (not claim or not claims.prove(body.get('secret'), claim.commitment).ok or claim.eui != eui
+                or claim.revoked or (not claim.adopted and claim.expired)):
+            self.log('adopt.no-claim', {'eui': eui})
+            return _no_such_claim()
+        name = str(body.get('name') or '').strip()[:64] or None
+        labels = self.hooks.adopt_by_code(code, claim, name, own, client_ip)
+        adopted = self.store.claim(cid)
+        if adopted is None:
+            self.log('claim.not-adopted', {'claim': cid[:4], 'eui': eui})
+            return 500, {'error': 'The manager answered without adopting this gateway.'}
+        return self.collect(adopted, labels=labels)
 
     # ── an adopted gateway ──────────────────────────────────────────────────
 

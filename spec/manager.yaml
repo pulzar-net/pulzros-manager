@@ -152,10 +152,15 @@ paths:
     post:
       tags: [Claiming]
       operationId: adoptByCode
-      summary: Adopt with a single-use code
+      summary: Adopt the gateway's own claim with a single-use code
       description: >
-        The older path, before claims: a person mints a code for one gateway,
-        and the gateway spends it. Answers with the bundle.
+        A person mints a code for an organization (optionally pinned to one
+        EUI), and the gateway spends it on the claim it registered, proving
+        the claim with its secret: what a scan does, with the code standing
+        in for the person. The answer is the bundle claim/poll hands over,
+        plus the gateway's labels. The same request gets it again for as long
+        as claim/poll would (ten minutes after the first collection); a
+        gateway may also only poll.
       security: []
       requestBody:
         required: true
@@ -168,8 +173,26 @@ paths:
           content:
             application/json:
               schema: {$ref: schemas/claims.yaml#/$defs/Bundle}
-        '400': {$ref: '#/components/responses/Malformed'}
-        '404': {$ref: '#/components/responses/Refused'}
+        '400':
+          description: Malformed, or no claimId or secret (a release from before claims). The code is not spent.
+          content:
+            application/json:
+              schema: {$ref: schemas/common.yaml#/$defs/Error}
+        '403':
+          description: The code is wrong, spent, expired or pinned to another gateway; one message for all.
+          content:
+            application/json:
+              schema: {$ref: schemas/common.yaml#/$defs/Error}
+        '404':
+          description: "`No such claim.`: a wrong secret, another gateway's claim, revoked, or too old to adopt. The code is not spent."
+          content:
+            application/json:
+              schema: {$ref: schemas/common.yaml#/$defs/Error}
+        '409':
+          description: The gateway belongs to another organization, the organization may not hold gateways, or the bundle was collected already.
+          content:
+            application/json:
+              schema: {$ref: schemas/common.yaml#/$defs/Error}
 
   /report:
     post:

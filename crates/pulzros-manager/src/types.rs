@@ -106,11 +106,20 @@ pub enum AddressingMode {
     Static,
 }
 
-/// The older path, a gateway adopting itself with a single-use code.
+/// A gateway spending a single-use code on the claim it registered, proved as every later call is.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct AdoptByCode {
+    #[serde(rename = "claimId")]
+    pub claim_id: ClaimId,
+    pub secret: ClaimSecret,
+    /// As a person read it, e.g. ABCD-EFGH-JKLM; case is ignored.
     pub code: String,
     pub eui: Eui,
+    /// What to call the gateway, at most 64 characters kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<Labels>,
 }
 
 /// The manager's answer to a report. Each directive makes the gateway do one fixed thing; none
@@ -220,6 +229,10 @@ pub struct Bundle {
     pub mqtt: MqttLogin,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manager: Option<ManagerSettings>,
+    /// Sent by adopt only: the labels the gateway is to hold, the code's winning over the gateway's
+    /// own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<Labels>,
 }
 
 /// The gate's first control frame on a channel socket. Check again that this connection may open
@@ -1283,6 +1296,10 @@ pub struct KeyCheck {
 pub struct KeyKnown {
     pub known: bool,
 }
+
+/// A gateway's labels: up to 32, as a seed, an adoption code and the gateway give them. Names are
+/// lower case.
+pub type Labels = BTreeMap<String, String>;
 
 /// The LAN: its address, ports and links, each client with its lease, policy and traffic per
 /// uplink, what is exposed and forwarded, and the tunnels it dials out to a customer's own servers.
