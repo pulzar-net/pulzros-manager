@@ -232,7 +232,7 @@ export interface CredentialForm {
   passwordField?: string;
 }
 
-/** The claims of a grant: a product's word that this person may use this stored credential on this device, now, for this. The product (a console, a dealer portal) signs it once it has decided, with a key its issuer publishes (JWKS); gateway-link sends it to OpenBao's JWT auth method, whose role checks the issuer's signature, the audience, the expiry and `use`, and whose policy, templated on `tenant` and `credential`, reads that one secret (KV v2) and nothing else. The role's user_claim is `jti`, not `sub`: OpenBao evaluates a templated policy against the alias's current metadata, so an alias per person would let one grant's login re-scope another's live token. The person comes in through claim_mappings (sub as person). gateway-link also refuses a grant whose `device` is not the call's gateway (or the forward's LAN device), whose `jti` it has redeemed before, whose life is over two minutes, or whose tenant or credential does not match its pattern. Header: alg EdDSA, ES256 or RS256, with a kid. */
+/** The claims of a grant: a product's word that this person may use this stored credential on this device, now, for this. The product (a console, another manager) signs it once it has decided, with a key its issuer publishes (JWKS); gateway-link sends it to OpenBao's JWT auth method, whose role checks the issuer's signature, the audience, the expiry and `use`, and whose policy, templated on `tenant` and `credential`, reads that one secret (KV v2) and nothing else. The role's user_claim is `jti`, not `sub`: OpenBao evaluates a templated policy against the alias's current metadata, so an alias per person would let one grant's login re-scope another's live token. The person comes in through claim_mappings (sub as person). gateway-link also refuses a grant whose `device` is not the call's gateway (or the forward's LAN device), whose `jti` it has redeemed before, whose life is over two minutes, or whose tenant or credential does not match its pattern. Header: alg EdDSA, ES256 or RS256, with a kid. */
 export interface CredentialGrant {
   /** The product that decided, as its OIDC issuer (bound by the OpenBao role). */
   iss: string;
@@ -248,7 +248,7 @@ export interface CredentialGrant {
   exp: number;
   /** The grant's id, unique per grant: never reused, by any person. The OpenBao role keys its entity alias on it, so two grants sharing one would share one scope. Redeemed once. */
   jti: string;
-  /** The organization the credential belongs to (a dealer, a site's owner). One KV path segment, no '/'. */
+  /** The organization the credential belongs to (an operator, a site's owner). One KV path segment, no '/'. */
   tenant: string;
   /** The stored credential's id within the tenant. One KV path segment, no '/'. */
   credential: string;

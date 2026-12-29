@@ -8,7 +8,7 @@ info:
     of its first release.
 
     gateway-link decides nothing and keeps no inventory. A decision service
-    (a console, a dealer portal) decides who may open what, then calls this
+    (a console, another manager) decides who may open what, then calls this
     API with the connection details for that one request.
 
     **Authentication** is an OIDC client-credentials access token in
