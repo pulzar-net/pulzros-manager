@@ -119,7 +119,9 @@ class Hooks(Protocol):
         Refusal: 403 for a code that is wrong, spent, expired or pinned to
         another gateway (one message for all), 409 for a claim that cannot be
         taken. Asked again for a claim this code adopted, answer the same and
-        spend nothing."""
+        spend nothing. A claim adopted some other way (a scan, another code)
+        is 403, and the code stays unspent. Return only once the claim is
+        adopted: one that is not gets no bundle, and the gateway a 500."""
 
     def report(self, claim: Claim, gateway: dict, cleaned: dict, raw: dict, backhaul: str | None,
                client_ip: str | None) -> dict:
@@ -266,6 +268,11 @@ class Manager:
     def collect(self, claim: Claim, **more: Any) -> Answer:
         """The bundle of an adopted claim whose secret the caller proved, and
         `more` with it."""
+        if not claim.adopted:
+            # Only a hook that answered without adopting gets here: a broker
+            # password for a gateway nobody adopted must never be the result.
+            self.log('claim.not-adopted', {'claim': claim.claim_id[:4], 'eui': claim.eui})
+            return 500, {'error': 'The manager answered without adopting this gateway.'}
         if not claim.current:
             return _no_such_claim()
         # Each collection mints a broker password, so past the retry window
@@ -321,7 +328,11 @@ class Manager:
             return _no_such_claim()
         name = str(body.get('name') or '').strip()[:64] or None
         labels = self.hooks.adopt_by_code(code, claim, name, own, client_ip)
-        return self.collect(self.store.claim(cid) or claim, labels=labels)
+        adopted = self.store.claim(cid)
+        if adopted is None:
+            self.log('claim.not-adopted', {'claim': cid[:4], 'eui': eui})
+            return 500, {'error': 'The manager answered without adopting this gateway.'}
+        return self.collect(adopted, labels=labels)
 
     # ── an adopted gateway ──────────────────────────────────────────────────
 

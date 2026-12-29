@@ -21,7 +21,11 @@ class Hooks:
                 'mqtt': {'host': 'mqtt.example.net', 'username': claim.eui, 'password': 'p' * 32}}
 
     def adopt_by_code(self, code, claim, name, labels, ip):
+        if code == 'FORGETFUL':
+            return {}
         if code not in self.codes or self.spent.get(code, claim.claim_id) != claim.claim_id:
+            raise Refusal('That adoption code is not valid.', 403)
+        if claim.adopted and code not in self.spent:
             raise Refusal('That adoption code is not valid.', 403)
         if code not in self.spent:
             self.spent[code] = claim.claim_id
@@ -219,3 +223,21 @@ def test_labels():
     for bad in ([], {'a': 1}, {'a': 'x\ny'}, {f'k{i}': 'v' for i in range(33)}, {'a': {1, 2}}):
         with pytest.raises(ValueError):
             claims.labels(bad)
+
+
+def test_a_hook_that_does_not_adopt_hands_over_nothing(world):
+    """No bundle, and no broker password, for a claim nobody adopted."""
+    store, manager, _ = world
+    cid, secret = register(manager)
+    status, answer = manager.handle('adopt', {'code': 'FORGETFUL', 'eui': EUI, 'claimId': cid, 'secret': secret})
+    assert status == 500 and 'mqtt' not in answer
+    assert not store.claim(cid).adopted
+
+
+def test_a_claim_adopted_by_scan_spends_no_code(world):
+    store, manager, _ = world
+    cid, secret = register(manager)
+    store.adopt(cid, None)
+    ask = {'code': 'GOOD-CODE-0001', 'eui': EUI, 'claimId': cid, 'secret': secret}
+    assert manager.handle('adopt', ask) == (403, {'error': 'That adoption code is not valid.'})
+    assert 'GOOD-CODE-0001' not in manager.hooks.spent
