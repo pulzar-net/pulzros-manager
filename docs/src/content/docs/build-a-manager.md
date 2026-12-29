@@ -1,6 +1,6 @@
 ---
 title: Build a manager
-description: The Python library, with your storage and your decisions plugged in.
+description: The library, in Python or Rust, with your storage and your decisions plugged in.
 ---
 
 A manager built on the library keeps its own database, its own sign-in and
@@ -31,6 +31,26 @@ app.register_blueprint(blueprint(manager, client_ip=lambda: request.headers['X-R
 `routes=` narrows the set, for a manager that moves its routes over one at a
 time.
 
+In Rust, `pulzros_manager::manager` is the same code (the Python `Manager`
+runs it), with `Store` and `Hooks` as async traits for a store in a
+database:
+
+```rust
+use pulzros_manager::manager::Manager;
+
+let manager = Manager::new(MyStore::new(pool), MyHooks::new()).with_log(|event, detail| {
+    tracing::info!(%event, %detail);
+});
+let (status, answer) = manager.handle("report", &body, Some(client_ip)).await?;
+```
+
+Their futures are `Send`, so `handle` runs in any framework's handler. A
+store or hook fails with a `Fault`: `?` turns a `Refusal` into the answer
+the gateway gets, and any other error into the `Err` that `handle`
+returns, for a 500. The conformance vectors in `conformance/manager.json`
+script a store and hooks and every answer; a manager's own store can be
+held to them too.
+
 ### Store
 
 Where claims and gateways are kept. A `Claim` carries its id, EUI,
@@ -50,7 +70,8 @@ What your manager decides:
 | `adopt_by_code(code, claim, name, labels, ip)` | Spend a code a person made on the gateway's proved claim and adopt it, as a scan would. Returns the labels it holds, the code's over the gateway's; Refusal 403 for a bad code, 409 for a claim that can't be taken. |
 | `gateway_call(route, claim, body, ip)` | Every other proved route: `radios`, `lock`, `syslog`, `broker-password`, `wifi-networks`, `tunnel-test`, `console-signin`. |
 
-A hook refuses by raising `Refusal(message, status)`. A route you do not
+A hook refuses by raising `Refusal(message, status)` (in Rust, returning
+`Err(Refusal::new(message, status).into())`). A route you do not
 offer answers 404 with any error other than `No such gateway.` or
 `No such claim.`: those two are the gateway's signal that it was released.
 

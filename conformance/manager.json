@@ -1,0 +1,1687 @@
+{
+ "about": "Manager.handle() and Manager.scanned() over the store and hooks the runners script. A case starts from `claims` (oldest first) and `gateways` at `now`; each step is a request (`path`, `body`, `ip`, after the clock moves `advance` seconds) and its answer, a person adopting a claim (`adopt`), or a scanned offline QR (`scan`). `claimsAfter` holds fields of claims afterwards (null: no such claim); `events` is everything logged.",
+ "cases": [
+  {
+   "claims": [],
+   "claimsAfter": {
+    "ABCD-EFGH-JKMN": {
+     "adopted": false,
+     "board": "rak7268",
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "eui": "9483c4fffe18a2b0",
+     "iccid": "8901260123456789012",
+     "seen": 1797600000,
+     "serial": null,
+     "source": "device"
+    }
+   },
+   "codes": {},
+   "events": [
+    [
+     "claim.registered",
+     {
+      "claim": "ABCD",
+      "eui": "9483c4fffe18a2b0"
+     }
+    ]
+   ],
+   "gateways": {},
+   "name": "a gateway registers",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {
+      "board": "  rak7268  ",
+      "claimId": "abcd-efgh-jkmn",
+      "commitment": "271A413BD339C5709FDCEAEC41F14F11E9FBFB5042D72D331C65F32B284CD09A",
+      "eui": "9483C4FFFE18A2B0",
+      "serial": 7,
+      "simIccid": " 8901260123456789012 "
+     },
+     "expect": [
+      200,
+      {
+       "claimId": "ABCD-EFGH-JKMN",
+       "state": "pending"
+      }
+     ],
+     "path": "claim/register"
+    }
+   ]
+  },
+  {
+   "claims": [],
+   "claimsAfter": {
+    "ABCD-EFGH-JKMN": {
+     "iccid": null
+    }
+   },
+   "codes": {},
+   "events": [
+    [
+     "claim.registered",
+     {
+      "claim": "ABCD",
+      "eui": "9483c4fffe18a2b0"
+     }
+    ]
+   ],
+   "gateways": {},
+   "name": "malformed registrations",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {},
+     "expect": [
+      400,
+      {
+       "error": "Malformed claim id."
+      }
+     ],
+     "path": "claim/register"
+    },
+    {
+     "body": [
+      1,
+      2
+     ],
+     "expect": [
+      400,
+      {
+       "error": "Malformed claim id."
+      }
+     ],
+     "path": "claim/register"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "commitment": "xyz",
+      "eui": "9483c4fffe18a2b0"
+     },
+     "expect": [
+      400,
+      {
+       "error": "Malformed commitment."
+      }
+     ],
+     "path": "claim/register"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+      "eui": "a84041"
+     },
+     "expect": [
+      400,
+      {
+       "error": "Malformed gateway EUI."
+      }
+     ],
+     "path": "claim/register"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+      "eui": "9483c4fffe18a2b0",
+      "simIccid": "12345"
+     },
+     "expect": [
+      200,
+      {
+       "claimId": "ABCD-EFGH-JKMN",
+       "state": "pending"
+      }
+     ],
+     "path": "claim/register"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "claim_id": "ABCD-EFGH-JKMN",
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "eui": "9483c4fffe18a2b0",
+     "seen": 1797599900
+    }
+   ],
+   "claimsAfter": {
+    "ABCD-EFGH-JKMN": {
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "iccid": "8901260123456789012",
+     "seen": 1797600000
+    }
+   },
+   "codes": {},
+   "events": [
+    [
+     "claim.conflict",
+     {
+      "claim": "ABCD"
+     }
+    ]
+   ],
+   "gateways": {},
+   "name": "registering again, and a conflicting id",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+      "eui": "9483c4fffe18a2b0",
+      "simIccid": "8901260123456789012"
+     },
+     "expect": [
+      200,
+      {
+       "claimId": "ABCD-EFGH-JKMN",
+       "state": "pending"
+      }
+     ],
+     "path": "claim/register"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "commitment": "3985dac9133f8144ae1ab001dd0a29dffdddb1bf14a5f95aa24c8eed2e5bde2c",
+      "eui": "9483c4fffe18a2b0"
+     },
+     "expect": [
+      409,
+      {
+       "error": "That claim id is already in use."
+      }
+     ],
+     "path": "claim/register"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "adopted": true,
+     "claim_id": "ABCD-EFGH-JKMN",
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "eui": "9483c4fffe18a2b0",
+     "revoked": true
+    }
+   ],
+   "claimsAfter": {
+    "1234-5678-9ABC": null
+   },
+   "codes": {},
+   "events": [],
+   "gateways": {},
+   "name": "a revoked claim and its secret under a new id",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+      "eui": "9483c4fffe18a2b0"
+     },
+     "expect": [
+      409,
+      {
+       "error": "That claim was revoked when this gateway changed hands. Generate a new claim on the gateway."
+      }
+     ],
+     "path": "claim/register"
+    },
+    {
+     "body": {
+      "claimId": "1234-5678-9ABC",
+      "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+      "eui": "9483c4fffe18a2b0"
+     },
+     "expect": [
+      409,
+      {
+       "error": "That claim was revoked when this gateway changed hands. Generate a new claim on the gateway."
+      }
+     ],
+     "path": "claim/register"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "claim_id": "ABCD-EFGH-JKMN",
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "eui": "9483c4fffe18a2b0",
+     "seen": 1797589199
+    },
+    {
+     "claim_id": "WXYZ-0000-1111",
+     "commitment": "86ff9fd571dc3dde40e1777e61268053925caa1e7c01df7627f27f5b518c9b3d",
+     "eui": "9483c4fffe18a2b0",
+     "seen": 1797599940
+    }
+   ],
+   "claimsAfter": {
+    "1234-5678-9ABC": {
+     "commitment": "3985dac9133f8144ae1ab001dd0a29dffdddb1bf14a5f95aa24c8eed2e5bde2c"
+    },
+    "ABCD-EFGH-JKMN": null,
+    "WXYZ-0000-1111": {
+     "commitment": "86ff9fd571dc3dde40e1777e61268053925caa1e7c01df7627f27f5b518c9b3d"
+    }
+   },
+   "codes": {},
+   "events": [
+    [
+     "claim.registered",
+     {
+      "claim": "1234",
+      "eui": "9483c4fffe18a2b0"
+     }
+    ]
+   ],
+   "gateways": {},
+   "name": "a new registration forgets quiet claims",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {
+      "claimId": "1234-5678-9ABC",
+      "commitment": "3985dac9133f8144ae1ab001dd0a29dffdddb1bf14a5f95aa24c8eed2e5bde2c",
+      "eui": "9483c4fffe18a2b0"
+     },
+     "expect": [
+      200,
+      {
+       "claimId": "1234-5678-9ABC",
+       "state": "pending"
+      }
+     ],
+     "path": "claim/register"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "claim_id": "ABCD-EFGH-JKMN",
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "eui": "9483c4fffe18a2b0",
+     "seen": 1797599990
+    }
+   ],
+   "claimsAfter": {
+    "ABCD-EFGH-JKMN": {
+     "adopted": true,
+     "collected_at": 1797600000,
+     "seen": 1797600601
+    }
+   },
+   "codes": {},
+   "events": [
+    [
+     "claim.bad-secret",
+     {
+      "claim": "ABCD"
+     }
+    ],
+    [
+     "claim.collected",
+     {
+      "claim": "ABCD",
+      "eui": "9483c4fffe18a2b0"
+     }
+    ],
+    [
+     "claim.collected",
+     {
+      "claim": "ABCD",
+      "eui": "9483c4fffe18a2b0"
+     }
+    ]
+   ],
+   "gateways": {},
+   "name": "polling, adoption and the retry window",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      200,
+      {
+       "state": "pending"
+      }
+     ],
+     "path": "claim/poll"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN"
+     },
+     "expect": [
+      400,
+      {
+       "error": "Malformed poll."
+      }
+     ],
+     "path": "claim/poll"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such claim."
+      }
+     ],
+     "path": "claim/poll"
+    },
+    {
+     "body": {
+      "claimId": "1234-5678-9ABC",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such claim."
+      }
+     ],
+     "path": "claim/poll"
+    },
+    {
+     "adopt": "ABCD-EFGH-JKMN"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": " abababababababababababababababababababababababababababababababab "
+     },
+     "expect": [
+      200,
+      {
+       "eui": "9483c4fffe18a2b0",
+       "mqtt": {
+        "username": "9483c4fffe18a2b0"
+       },
+       "org": "Example",
+       "state": "adopted"
+      }
+     ],
+     "path": "claim/poll"
+    },
+    {
+     "advance": 600,
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      200,
+      {
+       "eui": "9483c4fffe18a2b0",
+       "mqtt": {
+        "username": "9483c4fffe18a2b0"
+       },
+       "org": "Example",
+       "state": "adopted"
+      }
+     ],
+     "path": "claim/poll"
+    },
+    {
+     "advance": 1,
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      409,
+      {
+       "error": "This gateway collected its bundle already.",
+       "state": "collected"
+      }
+     ],
+     "path": "claim/poll"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "adopted": true,
+     "claim_id": "ABCD-EFGH-JKMN",
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "eui": "9483c4fffe18a2b0",
+     "revoked": true
+    },
+    {
+     "adopted": true,
+     "claim_id": "1234-5678-9ABC",
+     "commitment": "3985dac9133f8144ae1ab001dd0a29dffdddb1bf14a5f95aa24c8eed2e5bde2c",
+     "current": false,
+     "eui": "9483c4fffe18a2b0"
+    }
+   ],
+   "claimsAfter": {
+    "1234-5678-9ABC": {
+     "collected_at": null,
+     "seen": 1797600000
+    },
+    "ABCD-EFGH-JKMN": {
+     "seen": null
+    }
+   },
+   "codes": {},
+   "events": [],
+   "gateways": {},
+   "name": "a revoked claim and one no longer current collect nothing",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such claim."
+      }
+     ],
+     "path": "claim/poll"
+    },
+    {
+     "body": {
+      "claimId": "1234-5678-9ABC",
+      "secret": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such claim."
+      }
+     ],
+     "path": "claim/poll"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "claim_id": "ABCD-EFGH-JKMN",
+     "commitment": "271a413bd339c5709fdceaec0000000000000000000000000000000000000000",
+     "eui": "9483c4fffe18a2b0",
+     "source": "scan"
+    }
+   ],
+   "claimsAfter": {
+    "ABCD-EFGH-JKMN": {
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "seen": 1797600000
+    }
+   },
+   "codes": {},
+   "events": [
+    [
+     "claim.bad-secret",
+     {
+      "claim": "ABCD"
+     }
+    ]
+   ],
+   "gateways": {},
+   "name": "a scanned claim's first poll supplies the commitment",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such claim."
+      }
+     ],
+     "path": "claim/poll"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      200,
+      {
+       "state": "pending"
+      }
+     ],
+     "path": "claim/poll"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "claim_id": "ABCD-EFGH-JKMN",
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "eui": "9483c4fffe18a2b0"
+    },
+    {
+     "claim_id": "1234-5678-9ABC",
+     "commitment": "3985dac9133f8144ae1ab0010000000000000000000000000000000000000000",
+     "eui": "a840411e5e4c4150",
+     "source": "scan"
+    }
+   ],
+   "claimsAfter": {},
+   "codes": {},
+   "events": [],
+   "gateways": {},
+   "name": "signed hellos",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {
+      "certSha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "eui": "9483c4fffe18a2b0",
+      "nonce": "1797600000.n1",
+      "sig": "42AA87380607A2102A64EE447EACE1244D190F5C623750FFD6E395C42674E01E"
+     },
+     "expect": [
+      200,
+      {
+       "claimId": "ABCD-EFGH-JKMN",
+       "state": "pending",
+       "verified": true
+      }
+     ],
+     "path": "claim/hello"
+    },
+    {
+     "body": {
+      "eui": "9483c4fffe18a2b0",
+      "nonce": "1797600000.n1",
+      "sig": "1d49a43dbdea566929b30709f73e364af1bf61fe3c72969b1efb8589e239538f"
+     },
+     "expect": [
+      200,
+      {
+       "claimId": "ABCD-EFGH-JKMN",
+       "state": "pending",
+       "verified": true
+      }
+     ],
+     "path": "claim/hello"
+    },
+    {
+     "body": {
+      "eui": "x"
+     },
+     "expect": [
+      400,
+      {
+       "error": "Malformed gateway EUI."
+      }
+     ],
+     "path": "claim/hello"
+    },
+    {
+     "body": {
+      "eui": "0000000000000001",
+      "nonce": "1797600000.n1"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No gateway is waiting with that EUI."
+      }
+     ],
+     "path": "claim/hello"
+    },
+    {
+     "body": {
+      "eui": "9483c4fffe18a2b0",
+      "nonce": "abc",
+      "sig": "ce7ed42311ba1de3f3a900c81951d9541480c6a0abb699c09cb701a668a58f11"
+     },
+     "expect": [
+      400,
+      {
+       "error": "Malformed hello."
+      }
+     ],
+     "path": "claim/hello"
+    },
+    {
+     "body": {
+      "eui": "9483c4fffe18a2b0",
+      "nonce": "1797599879.n2",
+      "sig": "177d99510208546946037017857277dc1c2e1c984793620b8a3998ac0ba3ed8c"
+     },
+     "expect": [
+      400,
+      {
+       "error": "That hello is stale. Ask the gateway again."
+      }
+     ],
+     "path": "claim/hello"
+    },
+    {
+     "body": {
+      "eui": "9483c4fffe18a2b0",
+      "nonce": "1797600000.n1",
+      "sig": "b267c4ba431e2622feb6bef50781ed35bef94db61c38737dc531131e0b93cf8f"
+     },
+     "expect": [
+      403,
+      {
+       "error": "That hello was not signed by this gateway."
+      }
+     ],
+     "path": "claim/hello"
+    },
+    {
+     "body": {
+      "eui": "a840411e5e4c4150",
+      "nonce": "1797600000.n1",
+      "sig": "70c2749b483d91d6907a1c6f1f944624683458d2214ce8137799323178419fed"
+     },
+     "expect": [
+      409,
+      {
+       "error": "The manager has not heard from this gateway yet. Scan its label."
+      }
+     ],
+     "path": "claim/hello"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "claim_id": "ABCD-EFGH-JKMN",
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "eui": "9483c4fffe18a2b0",
+     "seen": 1797600000
+    },
+    {
+     "adopted": true,
+     "claim_id": "WXYZ-0000-1111",
+     "commitment": "86ff9fd571dc3dde40e1777e61268053925caa1e7c01df7627f27f5b518c9b3d",
+     "current": true,
+     "eui": "9483c4fffe18a2b0"
+    }
+   ],
+   "claimsAfter": {
+    "ABCD-EFGH-JKMN": {
+     "adopted": true,
+     "collected_at": 1797600000,
+     "current": true,
+     "name": "Bench"
+    },
+    "WXYZ-0000-1111": {
+     "current": false,
+     "revoked": true
+    }
+   },
+   "codes": {
+    "GOOD-CODE-0001": {
+     "site": "Lot 4"
+    }
+   },
+   "events": [
+    [
+     "claim.collected",
+     {
+      "claim": "ABCD",
+      "eui": "9483c4fffe18a2b0"
+     }
+    ],
+    [
+     "claim.collected",
+     {
+      "claim": "ABCD",
+      "eui": "9483c4fffe18a2b0"
+     }
+    ]
+   ],
+   "gateways": {},
+   "name": "a code adopts the claim, and the same request gets the bundle again",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "code": " good-code-0001 ",
+      "eui": "9483c4fffe18a2b0",
+      "labels": {
+       "site": "mine",
+       "zone": "north"
+      },
+      "name": "  Bench  ",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      200,
+      {
+       "eui": "9483c4fffe18a2b0",
+       "labels": {
+        "site": "Lot 4",
+        "zone": "north"
+       },
+       "mqtt": {
+        "username": "9483c4fffe18a2b0"
+       },
+       "org": "Example",
+       "state": "adopted"
+      }
+     ],
+     "path": "adopt"
+    },
+    {
+     "advance": 60,
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "code": " good-code-0001 ",
+      "eui": "9483c4fffe18a2b0",
+      "labels": {
+       "site": "mine",
+       "zone": "north"
+      },
+      "name": "  Bench  ",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      200,
+      {
+       "eui": "9483c4fffe18a2b0",
+       "labels": {
+        "site": "Lot 4",
+        "zone": "north"
+       },
+       "mqtt": {
+        "username": "9483c4fffe18a2b0"
+       },
+       "org": "Example",
+       "state": "adopted"
+      }
+     ],
+     "path": "adopt"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "code": "WRONG",
+      "eui": "9483c4fffe18a2b0",
+      "labels": {
+       "site": "mine",
+       "zone": "north"
+      },
+      "name": "  Bench  ",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      403,
+      {
+       "error": "That adoption code is not valid."
+      }
+     ],
+     "path": "adopt"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "claim_id": "ABCD-EFGH-JKMN",
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "eui": "9483c4fffe18a2b0",
+     "seen": 1797600000
+    },
+    {
+     "claim_id": "1234-5678-9ABC",
+     "commitment": "3985dac9133f8144ae1ab001dd0a29dffdddb1bf14a5f95aa24c8eed2e5bde2c",
+     "eui": "a840411e5e4c4150",
+     "expired": true
+    },
+    {
+     "adopted": true,
+     "claim_id": "WXYZ-0000-1111",
+     "commitment": "86ff9fd571dc3dde40e1777e61268053925caa1e7c01df7627f27f5b518c9b3d",
+     "current": true,
+     "eui": "0000000000000003"
+    }
+   ],
+   "claimsAfter": {
+    "1234-5678-9ABC": {
+     "adopted": false
+    },
+    "ABCD-EFGH-JKMN": {
+     "adopted": true
+    },
+    "WXYZ-0000-1111": {
+     "collected_at": null
+    }
+   },
+   "codes": {
+    "GOOD-CODE-0001": {
+     "site": "Lot 4"
+    }
+   },
+   "events": [
+    [
+     "adopt.no-claim",
+     {
+      "eui": "a840411e5e4c4150"
+     }
+    ],
+    [
+     "adopt.no-claim",
+     {
+      "eui": "9483c4fffe18a2b0"
+     }
+    ],
+    [
+     "adopt.no-claim",
+     {
+      "eui": "a840411e5e4c4150"
+     }
+    ],
+    [
+     "claim.not-adopted",
+     {
+      "claim": "ABCD",
+      "eui": "9483c4fffe18a2b0"
+     }
+    ],
+    [
+     "claim.collected",
+     {
+      "claim": "ABCD",
+      "eui": "9483c4fffe18a2b0"
+     }
+    ]
+   ],
+   "gateways": {},
+   "name": "adoption refusals spend no code",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {},
+     "expect": [
+      400,
+      {
+       "error": "eui must be a 16-character EUI."
+      }
+     ],
+     "path": "adopt"
+    },
+    {
+     "body": {
+      "code": "X",
+      "eui": "9483c4fffe18a2b0"
+     },
+     "expect": [
+      400,
+      {
+       "error": "This version of PulzrOS cannot adopt with a code. Scan the code it shows instead."
+      }
+     ],
+     "path": "adopt"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "eui": "9483c4fffe18a2b0",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      400,
+      {
+       "error": "A code is required."
+      }
+     ],
+     "path": "adopt"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "code": "X",
+      "eui": "9483c4fffe18a2b0",
+      "labels": {
+       "Bad Key": "v"
+      },
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      400,
+      {
+       "error": "'Bad Key' is not a label name."
+      }
+     ],
+     "path": "adopt"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "code": "X",
+      "eui": "9483c4fffe18a2b0",
+      "labels": [
+       1
+      ],
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      400,
+      {
+       "error": "labels is an object of up to 32 labels."
+      }
+     ],
+     "path": "adopt"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "code": "GOOD-CODE-0001",
+      "eui": "a840411e5e4c4150",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such claim."
+      }
+     ],
+     "path": "adopt"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "code": "GOOD-CODE-0001",
+      "eui": "9483c4fffe18a2b0",
+      "secret": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such claim."
+      }
+     ],
+     "path": "adopt"
+    },
+    {
+     "body": {
+      "claimId": "1234-5678-9ABC",
+      "code": "GOOD-CODE-0001",
+      "eui": "a840411e5e4c4150",
+      "secret": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such claim."
+      }
+     ],
+     "path": "adopt"
+    },
+    {
+     "body": {
+      "claimId": "WXYZ-0000-1111",
+      "code": "GOOD-CODE-0001",
+      "eui": "0000000000000003",
+      "secret": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+     },
+     "expect": [
+      403,
+      {
+       "error": "That adoption code is not valid."
+      }
+     ],
+     "path": "adopt"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "code": "forgetful",
+      "eui": "9483c4fffe18a2b0",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      500,
+      {
+       "error": "The manager answered without adopting this gateway."
+      }
+     ],
+     "path": "adopt"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "code": "GOOD-CODE-0001",
+      "eui": "9483c4fffe18a2b0",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      200,
+      {
+       "eui": "9483c4fffe18a2b0",
+       "labels": {
+        "site": "Lot 4"
+       },
+       "mqtt": {
+        "username": "9483c4fffe18a2b0"
+       },
+       "org": "Example",
+       "state": "adopted"
+      }
+     ],
+     "path": "adopt"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "adopted": true,
+     "claim_id": "ABCD-EFGH-JKMN",
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "current": true,
+     "eui": "9483c4fffe18a2b0",
+     "seen": 1797599950
+    },
+    {
+     "adopted": true,
+     "claim_id": "1234-5678-9ABC",
+     "commitment": "3985dac9133f8144ae1ab001dd0a29dffdddb1bf14a5f95aa24c8eed2e5bde2c",
+     "current": true,
+     "eui": "a840411e5e4c4150"
+    },
+    {
+     "claim_id": "WXYZ-0000-1111",
+     "commitment": "86ff9fd571dc3dde40e1777e61268053925caa1e7c01df7627f27f5b518c9b3d",
+     "eui": "9483c4fffe18a2b0"
+    }
+   ],
+   "claimsAfter": {
+    "1234-5678-9ABC": {
+     "seen": null
+    },
+    "ABCD-EFGH-JKMN": {
+     "seen": 1797600000
+    }
+   },
+   "codes": {},
+   "events": [
+    [
+     "claim.bad-secret",
+     {
+      "claim": "ABCD"
+     }
+    ],
+    [
+     "claim.bad-secret",
+     {
+      "claim": "WXYZ"
+     }
+    ]
+   ],
+   "gateways": {
+    "9483c4fffe18a2b0": {
+     "backhaul": null
+    }
+   },
+   "name": "reports",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "facts": {
+       "osVersion": "0.7.40",
+       "sshPort": 70000,
+       "unknown": 1,
+       "wiredUsable": true
+      },
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      200,
+      {
+       "backhaul": "ethernet",
+       "cleaned": {
+        "osVersion": "0.7.40",
+        "sshPort": null,
+        "wiredUsable": true
+       },
+       "eui": "9483c4fffe18a2b0",
+       "state": "adopted",
+       "wifiNetworks": "0123456789abcdef"
+      }
+     ],
+     "ip": "192.0.2.7",
+     "path": "report"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      200,
+      {
+       "backhaul": null,
+       "cleaned": {},
+       "eui": "9483c4fffe18a2b0",
+       "state": "adopted",
+       "wifiNetworks": "0123456789abcdef"
+      }
+     ],
+     "path": "report"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "facts": "nope",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      200,
+      {
+       "backhaul": null,
+       "cleaned": {},
+       "eui": "9483c4fffe18a2b0",
+       "state": "adopted",
+       "wifiNetworks": "0123456789abcdef"
+      }
+     ],
+     "path": "report"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "facts": {
+       "modemPresent": true,
+       "tunnelVia": "wwan"
+      },
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      200,
+      {
+       "backhaul": "cellular",
+       "cleaned": {
+        "modemPresent": true,
+        "tunnelVia": "wwan"
+       },
+       "eui": "9483c4fffe18a2b0",
+       "state": "adopted",
+       "wifiNetworks": "0123456789abcdef"
+      }
+     ],
+     "path": "report"
+    },
+    {
+     "body": {},
+     "expect": [
+      400,
+      {
+       "error": "Malformed report."
+      }
+     ],
+     "path": "report"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such gateway."
+      }
+     ],
+     "path": "report"
+    },
+    {
+     "body": {
+      "claimId": "1234-5678-9ABC",
+      "secret": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such gateway."
+      }
+     ],
+     "path": "report"
+    },
+    {
+     "body": {
+      "claimId": "WXYZ-0000-1111",
+      "secret": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such gateway."
+      }
+     ],
+     "path": "report"
+    },
+    {
+     "body": {
+      "claimId": "ZZZZ-ZZZZ-ZZZZ",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such gateway."
+      }
+     ],
+     "path": "report"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "adopted": true,
+     "claim_id": "ABCD-EFGH-JKMN",
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "current": true,
+     "eui": "9483c4fffe18a2b0"
+    },
+    {
+     "adopted": true,
+     "claim_id": "1234-5678-9ABC",
+     "commitment": "3985dac9133f8144ae1ab001dd0a29dffdddb1bf14a5f95aa24c8eed2e5bde2c",
+     "current": true,
+     "eui": "a840411e5e4c4150"
+    }
+   ],
+   "claimsAfter": {},
+   "codes": {},
+   "events": [],
+   "gateways": {
+    "9483c4fffe18a2b0": {
+     "backhaul": "ethernet"
+    }
+   },
+   "name": "enrolling a tunnel key",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "publicKey": " AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= ",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      200,
+      {
+       "address": "10.99.0.2/32",
+       "publicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      }
+     ],
+     "path": "wireguard/enroll"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "publicKey": "nope",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      400,
+      {
+       "error": "That is not a WireGuard public key."
+      }
+     ],
+     "path": "wireguard/enroll"
+    },
+    {
+     "body": {
+      "claimId": "1234-5678-9ABC",
+      "publicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "secret": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such gateway."
+      }
+     ],
+     "path": "wireguard/enroll"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "adopted": true,
+     "claim_id": "ABCD-EFGH-JKMN",
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "current": true,
+     "eui": "9483c4fffe18a2b0"
+    },
+    {
+     "adopted": true,
+     "claim_id": "1234-5678-9ABC",
+     "commitment": "3985dac9133f8144ae1ab001dd0a29dffdddb1bf14a5f95aa24c8eed2e5bde2c",
+     "eui": "9483c4fffe18a2b0"
+    }
+   ],
+   "claimsAfter": {},
+   "codes": {},
+   "events": [],
+   "gateways": {
+    "9483c4fffe18a2b0": {
+     "backhaul": "ethernet"
+    }
+   },
+   "name": "the routes the hooks answer whole",
+   "now": 1797600000,
+   "steps": [
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      200,
+      {
+       "ip": "192.0.2.7",
+       "route": "radios"
+      }
+     ],
+     "ip": "192.0.2.7",
+     "path": "radios"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      409,
+      {
+       "error": "No lock here.",
+       "why": "test"
+      }
+     ],
+     "path": "lock"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      404,
+      {
+       "error": "This manager does not offer that."
+      }
+     ],
+     "path": "syslog"
+    },
+    {
+     "body": {
+      "claimId": "1234-5678-9ABC",
+      "secret": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such gateway."
+      }
+     ],
+     "path": "radios"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN"
+     },
+     "expect": [
+      400,
+      {
+       "error": "Malformed report."
+      }
+     ],
+     "path": "radios"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      404,
+      {
+       "error": "Not a route of this manager."
+      }
+     ],
+     "path": "nonsense"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "adopted": true,
+     "claim_id": "ABCD-EFGH-JKMN",
+     "collected_at": 1797590000,
+     "commitment": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+     "current": true,
+     "eui": "9483c4fffe18a2b0"
+    },
+    {
+     "claim_id": "1234-5678-9ABC",
+     "commitment": "3985dac9133f8144ae1ab001dd0a29dffdddb1bf14a5f95aa24c8eed2e5bde2c",
+     "eui": "9483c4fffe18a2b0",
+     "seen": 1797600000
+    }
+   ],
+   "claimsAfter": {
+    "1234-5678-9ABC": {
+     "collected_at": 1797600000,
+     "current": true
+    },
+    "ABCD-EFGH-JKMN": {
+     "current": false,
+     "revoked": true
+    }
+   },
+   "codes": {},
+   "events": [
+    [
+     "claim.collected",
+     {
+      "claim": "1234",
+      "eui": "9483c4fffe18a2b0"
+     }
+    ]
+   ],
+   "gateways": {
+    "9483c4fffe18a2b0": {
+     "backhaul": null
+    }
+   },
+   "name": "a new adoption revokes the old claim",
+   "now": 1797600000,
+   "steps": [
+    {
+     "adopt": "1234-5678-9ABC"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such claim."
+      }
+     ],
+     "path": "claim/poll"
+    },
+    {
+     "body": {
+      "claimId": "ABCD-EFGH-JKMN",
+      "secret": "abababababababababababababababababababababababababababababababab"
+     },
+     "expect": [
+      404,
+      {
+       "error": "No such gateway."
+      }
+     ],
+     "path": "report"
+    },
+    {
+     "body": {
+      "claimId": "1234-5678-9ABC",
+      "secret": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+     },
+     "expect": [
+      200,
+      {
+       "eui": "9483c4fffe18a2b0",
+       "mqtt": {
+        "username": "9483c4fffe18a2b0"
+       },
+       "org": "Example",
+       "state": "adopted"
+      }
+     ],
+     "path": "claim/poll"
+    }
+   ]
+  },
+  {
+   "claims": [
+    {
+     "adopted": true,
+     "claim_id": "WXYZ-0000-1111",
+     "commitment": "86ff9fd571dc3dde40e1777e61268053925caa1e7c01df7627f27f5b518c9b3d",
+     "eui": "a840411e5e4c4150",
+     "revoked": true
+    },
+    {
+     "claim_id": "0000-0000-0001",
+     "commitment": "3985dac9133f8144ae1ab001dd0a29dffdddb1bf14a5f95aa24c8eed2e5bde2c",
+     "eui": "9483c4fffe18a2b0",
+     "seen": 1797599995
+    }
+   ],
+   "claimsAfter": {
+    "0000-0000-0001": null,
+    "1234-5678-9ABC": null,
+    "ABCD-EFGH-JKMN": {
+     "board": "rak7268",
+     "commitment": "271a413bd339c5709fdceaec0000000000000000000000000000000000000000",
+     "seen": null,
+     "source": "scan"
+    }
+   },
+   "codes": {},
+   "events": [],
+   "gateways": {},
+   "name": "an offline QR a person scanned",
+   "now": 1797600000,
+   "steps": [
+    {
+     "expect": [
+      200,
+      {
+       "claimId": "ABCD-EFGH-JKMN",
+       "state": "pending"
+      }
+     ],
+     "scan": {
+      "board": "rak7268",
+      "claim_id": "ABCD-EFGH-JKMN",
+      "eui": "9483c4fffe18a2b0",
+      "offline": true,
+      "prefix": "271a413bd339c5709fdceaec"
+     }
+    },
+    {
+     "expect": [
+      200,
+      {
+       "claimId": "ABCD-EFGH-JKMN",
+       "state": "pending"
+      }
+     ],
+     "scan": {
+      "claim_id": "ABCD-EFGH-JKMN",
+      "eui": "9483c4fffe18a2b0",
+      "offline": true,
+      "prefix": "271a413bd339c5709fdceaec"
+     }
+    },
+    {
+     "expect": [
+      400,
+      {
+       "error": "That QR is not an offline one."
+      }
+     ],
+     "scan": {
+      "claim_id": "1234-5678-9ABC",
+      "offline": false
+     }
+    },
+    {
+     "expect": [
+      409,
+      {
+       "error": "That claim was revoked. Have the gateway start a new one."
+      }
+     ],
+     "scan": {
+      "claim_id": "1234-5678-9ABC",
+      "eui": "a840411e5e4c4150",
+      "offline": true,
+      "prefix": "86ff9fd571dc3dde40e1777e"
+     }
+    }
+   ]
+  }
+ ],
+ "harness": {
+  "claim": "claim_id, eui, commitment, adopted, collected_at, revoked, current, source (device), expired, seen, and what add_claim kept: board, serial, version, iccid; name when adopted with one",
+  "hooks": {
+   "adopt_by_code": "FORGETFUL: {} and nothing adopted. A code not in `codes`, or spent on another claim, or unspent for an adopted claim: Refusal 403 \"That adoption code is not valid.\". Otherwise spent on the claim and the claim adopted (name with it) the first time; returns the gateway's labels updated with the code's",
+   "bundle": "{\"eui\": eui, \"org\": \"Example\", \"mqtt\": {\"username\": eui}}",
+   "enroll": "{\"address\": \"10.99.0.2/32\", \"publicKey\": key}",
+   "gateway_call": "radios: 200 {\"route\": route, \"ip\": ip}; lock: Refusal 409 \"No lock here.\" with why = \"test\"; any other: Refusal 404 \"This manager does not offer that.\"",
+   "report": "{\"wifiNetworks\": \"0123456789abcdef\", \"network\": null, \"cleaned\": cleaned}"
+  },
+  "store": {
+   "add_claim": "appended: pending, seen now when source is device, else null",
+   "adopt": "unless missing or revoked: other adopted claims of its EUI revoked and not current; it adopted and current, with the name given",
+   "collected": "collected_at = now, the first time",
+   "forget_quiet_claims": "drops the EUI's unadopted claims whose seen is null or before now - quiet",
+   "gateway": "`gateways[eui]`",
+   "revoked": "a revoked claim of the EUI whose commitment starts with the prefix",
+   "touch_claim": "seen = now; iccid replaced when given",
+   "waiting_claim": "the newest claim of the EUI neither revoked nor expired"
+  }
+ }
+}

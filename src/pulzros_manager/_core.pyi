@@ -6,6 +6,10 @@ turns it into its own exception. Callers use the modules, not this.
 
 VERSION: str
 PROTOCOL: str
+MANAGER_QUIET_CLAIM: int
+MANAGER_REVOKED: str
+MANAGER_NO_CLAIM_FOR_CODE: str
+MANAGER_GATEWAY_CALLS: list[str]
 TOKENS_MAX_TTL: int
 TOKENS_DEFAULT_TTL: int
 SSHCA_MAX_TTL: int
@@ -26,6 +30,18 @@ CONSOLE_NOT_ALLOWED: str
 
 class Refused(ValueError): ...
 class InvalidSignature(Exception): ...
+
+# facts
+
+def facts_call(name: str, args_json: str) -> str: ...
+
+# manager: the first argument is a pulzros_manager.manager.Manager
+
+def manager_handle(manager: object, path: str, body_json: str, client_ip: str | None = None) -> tuple[int, str]: ...
+def manager_collect(manager: object, claim: object, more_json: str) -> tuple[int, str]: ...
+def manager_proved(manager: object, body_json: str) -> tuple[object | None, tuple[int, str] | None]: ...
+def manager_scanned(manager: object, claim_id: str, offline: bool, eui: str | None = None,
+                    prefix: str | None = None, board: str | None = None) -> tuple[int, str]: ...
 
 # claims
 def claims_claim_id(value: str) -> str | None: ...

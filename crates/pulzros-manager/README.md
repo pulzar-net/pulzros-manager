@@ -3,6 +3,9 @@
 Manage PulzrOS gateways from Rust: the management protocol's documents, and
 every decision a manager must make the same way as every other manager.
 
+- `manager`: the routes a gateway calls on its manager, framework-free, over
+  async `Store` and `Hooks` traits for your storage and decisions
+- `facts`: a gateway's report, each value checked, and the backhaul it implies
 - `claims`: claim ids, secrets, QR codes and signed hellos
 - `tokens`: console sign-in tokens, offline adoption bundles, recovery challenges
 - `sshca`: five-minute OpenSSH user certificates for one gateway
