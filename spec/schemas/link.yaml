@@ -60,7 +60,7 @@ $defs:
     description: >
       The claims of a grant: a product's word that this person may use this
       stored credential on this device, now, for this. The product (a console,
-      a dealer portal) signs it once it has decided, with a key its issuer
+      another manager) signs it once it has decided, with a key its issuer
       publishes (JWKS); gateway-link sends it to OpenBao's JWT auth method,
       whose role checks the issuer's signature, the audience, the expiry and
       `use`, and whose policy, templated on `tenant` and `credential`, reads
@@ -107,8 +107,8 @@ $defs:
         maxLength: 128
       tenant:
         description: >
-          The organization the credential belongs to (a dealer, a site's
-          owner). One KV path segment, no '/'.
+          The organization the credential belongs to (an operator, a
+          site's owner). One KV path segment, no '/'.
         type: string
         pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
       credential:
