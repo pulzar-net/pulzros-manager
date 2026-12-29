@@ -1316,6 +1316,10 @@ mod _core {
         m.add("SSHCA_MAX_TTL", pulzros_manager::sshca::MAX_TTL)?;
         m.add("SSHCA_BACKDATE", pulzros_manager::sshca::BACKDATE)?;
         m.add("SSHCA_TUI_COMMAND", pulzros_manager::sshca::TUI_COMMAND)?;
+        m.add(
+            "SSHCA_FORWARD_COMMAND",
+            pulzros_manager::sshca::FORWARD_COMMAND,
+        )?;
         m.add("SSHCA_KEY_ID_PREFIX", pulzros_manager::sshca::KEY_ID_PREFIX)?;
         m.add("MGMT_PREFIX", pulzros_manager::mgmt::PREFIX)?;
         m.add("MGMT_READS", pulzros_manager::mgmt::READS.to_vec())?;

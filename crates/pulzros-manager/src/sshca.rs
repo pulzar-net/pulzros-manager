@@ -44,6 +44,10 @@ pub const BACKDATE: u64 = 60;
 pub const KEY_ID_PREFIX: &str = "pulzr-net";
 /// The command a `tui` certificate forces unless the caller names its own.
 pub const TUI_COMMAND: &str = "exec /usr/sbin/pulzr-tui --remote";
+/// What a `port-forward` certificate forces on any session channel: a shell
+/// or command asked for with it ends at once, and its forwards are all it
+/// can carry.
+pub const FORWARD_COMMAND: &str = "exit 1";
 
 static GATEWAY_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{16}$").unwrap());
 // Who asked, as it lands in the key ID and so in the gateway's auth log. No
@@ -67,11 +71,15 @@ pub enum Purpose {
     Ssh,
     /// The SSH front door when the client asked for a terminal.
     SshPty,
+    /// TCP forwards and nothing else: a SOCKS proxy or a tunnel to a host
+    /// on the gateway's LAN. No terminal, and any command is forced to end.
+    PortForward,
 }
 
 impl Purpose {
-    pub const ALL: [Purpose; 5] = [
+    pub const ALL: [Purpose; 6] = [
         Purpose::Command,
+        Purpose::PortForward,
         Purpose::Ssh,
         Purpose::SshPty,
         Purpose::Terminal,
@@ -85,6 +93,7 @@ impl Purpose {
             Purpose::Tui => "tui",
             Purpose::Ssh => "ssh",
             Purpose::SshPty => "ssh-pty",
+            Purpose::PortForward => "port-forward",
         }
     }
 
@@ -92,11 +101,17 @@ impl Purpose {
         Self::ALL.into_iter().find(|p| p.as_str() == s)
     }
 
-    /// The certificate extensions: a PTY or nothing. No forwarding of any
-    /// kind, no agent, no user rc, ever.
+    /// The certificate extensions: a PTY, port forwarding for
+    /// `port-forward` alone, or nothing. No agent or X11 forwarding, no user
+    /// rc, ever.
+    ///
+    /// `permit-port-forwarding` covers remote forwards too, which sshd binds
+    /// to the gateway's loopback unless `GatewayPorts` says otherwise; a
+    /// gateway that wants none sets `PermitListen none`.
     pub fn extensions(self) -> &'static [(&'static str, &'static str)] {
         match self {
             Purpose::Terminal | Purpose::Tui | Purpose::SshPty => &[("permit-pty", "")],
+            Purpose::PortForward => &[("permit-port-forwarding", "")],
             Purpose::Command | Purpose::Ssh => &[],
         }
     }
@@ -285,8 +300,10 @@ impl Ca {
             purpose.as_str()
         );
         let mut critical: Vec<(&str, &str)> = Vec::new();
-        if purpose == Purpose::Tui {
-            critical.push(("force-command", policy.tui_command.as_str()));
+        match purpose {
+            Purpose::Tui => critical.push(("force-command", policy.tui_command.as_str())),
+            Purpose::PortForward => critical.push(("force-command", FORWARD_COMMAND)),
+            _ => {}
         }
         if let Some(s) = source.as_deref() {
             critical.push(("source-address", s));
@@ -478,6 +495,47 @@ mod tests {
             Some(TUI_COMMAND)
         );
         assert!(cert.extensions().contains_key("permit-pty"));
+    }
+
+    #[test]
+    fn port_forward_permits_forwarding_and_no_session() {
+        let ca = Ca::from_seed(&[7; 32]);
+        let issued = ca
+            .certify(
+                &json!({"gatewayId": "ac1f09fffe0a1b2c", "purpose": "port-forward", "requester": "sub-123",
+                        "publicKey": user_line(9), "sourceAddress": "100.96.0.1"}),
+                1_000_000,
+                &Policy::default(),
+            )
+            .unwrap();
+        assert!(
+            issued
+                .key_id
+                .starts_with("pulzr-net:ac1f09fffe0a1b2c:port-forward:sub-123:")
+        );
+        let cert = ssh_key::Certificate::from_openssh(&issued.certificate).unwrap();
+        let extensions: Vec<&String> = cert.extensions().keys().collect();
+        assert_eq!(extensions, ["permit-port-forwarding"]);
+        assert_eq!(
+            cert.critical_options()
+                .get("force-command")
+                .map(String::as_str),
+            Some(FORWARD_COMMAND)
+        );
+        assert_eq!(
+            cert.critical_options()
+                .get("source-address")
+                .map(String::as_str),
+            Some("100.96.0.1/32")
+        );
+        // No other purpose permits forwarding.
+        for purpose in Purpose::ALL {
+            let forwards = purpose
+                .extensions()
+                .iter()
+                .any(|(name, _)| *name == "permit-port-forwarding");
+            assert_eq!(forwards, purpose == Purpose::PortForward, "{purpose:?}");
+        }
     }
 
     #[test]

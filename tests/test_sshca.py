@@ -138,6 +138,17 @@ def test_the_front_door(ca, user, tmp_path, purpose, extensions):
     assert body['keyId'].startswith(f'pulzr-net:{GATEWAY}:{purpose}:tech@example.com:')
 
 
+def test_port_forward(ca, user, tmp_path):
+    # Forwards only: no terminal, and a shell or command asked for ends at once.
+    body = ca.certify({'gatewayId': GATEWAY, 'purpose': 'port-forward', 'requester': 'proxy@example.org',
+                       'publicKey': user, 'sourceAddress': '100.96.0.1'})
+    listing = keygen_list(body['certificate'], tmp_path)
+    assert section(listing, 'Extensions') == ['permit-port-forwarding'], listing
+    assert section(listing, 'Critical Options') == [f'force-command {sshca.FORWARD_COMMAND}',
+                                                    'source-address 100.96.0.1/32'], listing
+    assert body['keyId'].startswith(f'pulzr-net:{GATEWAY}:port-forward:proxy@example.org:')
+
+
 @pytest.mark.parametrize('bad', [
     {'gatewayId': f'{GATEWAY},0000000000000000'},
     {'gatewayId': '*'},

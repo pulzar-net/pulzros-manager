@@ -33,7 +33,9 @@ BACKDATE = _core.SSHCA_BACKDATE
 # What a `tui` certificate forces unless a deployment names its own command.
 TUI_COMMAND = _core.SSHCA_TUI_COMMAND
 KEY_ID_PREFIX = _core.SSHCA_KEY_ID_PREFIX
-PURPOSES = ('command', 'ssh', 'ssh-pty', 'terminal', 'tui')
+# What a `port-forward` certificate forces on any session channel.
+FORWARD_COMMAND = _core.SSHCA_FORWARD_COMMAND
+PURPOSES = ('command', 'port-forward', 'ssh', 'ssh-pty', 'terminal', 'tui')
 
 
 class CAError(ValueError):
