@@ -434,7 +434,7 @@ pub struct CredentialForm {
 }
 
 /// The claims of a grant: a product's word that this person may use this stored credential on this
-/// device, now, for this. The product (a console, a dealer portal) signs it once it has decided,
+/// device, now, for this. The product (a console, another manager) signs it once it has decided,
 /// with a key its issuer publishes (JWKS); gateway-link sends it to OpenBao's JWT auth method,
 /// whose role checks the issuer's signature, the audience, the expiry and `use`, and whose policy,
 /// templated on `tenant` and `credential`, reads that one secret (KV v2) and nothing else. The
@@ -462,8 +462,8 @@ pub struct CredentialGrant {
     /// The grant's id, unique per grant: never reused, by any person. The OpenBao role keys its
     /// entity alias on it, so two grants sharing one would share one scope. Redeemed once.
     pub jti: String,
-    /// The organization the credential belongs to (a dealer, a site's owner). One KV path segment,
-    /// no '/'.
+    /// The organization the credential belongs to (an operator, a site's owner). One KV path
+    /// segment, no '/'.
     pub tenant: String,
     /// The stored credential's id within the tenant. One KV path segment, no '/'.
     pub credential: String,
