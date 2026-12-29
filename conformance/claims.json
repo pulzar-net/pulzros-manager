@@ -1,0 +1,538 @@
+{
+ "about": "Claim ids, commitments, proofs, QR codes and hellos.",
+ "cases": [
+  {
+   "args": {
+    "value": "abcd-efgh-jkmn"
+   },
+   "expect": "ABCD-EFGH-JKMN",
+   "fn": "claim_id"
+  },
+  {
+   "args": {
+    "value": "ABCD-EFGH-JKMN"
+   },
+   "expect": "ABCD-EFGH-JKMN",
+   "fn": "claim_id"
+  },
+  {
+   "args": {
+    "value": " abcdefghjkmn "
+   },
+   "expect": null,
+   "fn": "claim_id"
+  },
+  {
+   "args": {
+    "value": "abcd-efgh-jkm"
+   },
+   "expect": null,
+   "fn": "claim_id"
+  },
+  {
+   "args": {
+    "value": "ILOU-0000-0000"
+   },
+   "expect": null,
+   "fn": "claim_id"
+  },
+  {
+   "args": {
+    "value": null
+   },
+   "expect": null,
+   "fn": "claim_id"
+  },
+  {
+   "args": {
+    "value": 7
+   },
+   "expect": null,
+   "fn": "claim_id"
+  },
+  {
+   "args": {
+    "value": "AB CD-EF GH-JK MN"
+   },
+   "expect": null,
+   "fn": "claim_id"
+  },
+  {
+   "args": {
+    "value": "A840411E5E4C4150"
+   },
+   "expect": "a840411e5e4c4150",
+   "fn": "eui"
+  },
+  {
+   "args": {
+    "value": " a840411e5e4c4150 "
+   },
+   "expect": "a840411e5e4c4150",
+   "fn": "eui"
+  },
+  {
+   "args": {
+    "value": "a8:40:41:1e:5e:4c:41:50"
+   },
+   "expect": null,
+   "fn": "eui"
+  },
+  {
+   "args": {
+    "value": "a84041"
+   },
+   "expect": null,
+   "fn": "eui"
+  },
+  {
+   "args": {
+    "value": null
+   },
+   "expect": null,
+   "fn": "eui"
+  },
+  {
+   "args": {
+    "secret": "abababababababababababababababababababababababababababababababab"
+   },
+   "expect": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+   "fn": "commitment"
+  },
+  {
+   "args": {
+    "prefix": "271a413bd339c5709fdceaec"
+   },
+   "expect": "271a413bd339c5709fdceaec0000000000000000000000000000000000000000",
+   "fn": "scan_commitment"
+  },
+  {
+   "args": {
+    "allowPrefix": false,
+    "secret": "abababababababababababababababababababababababababababababababab",
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": {
+    "ok": true,
+    "upgrade": null
+   },
+   "fn": "prove"
+  },
+  {
+   "args": {
+    "allowPrefix": false,
+    "secret": " abababababababababababababababababababababababababababababababab\n",
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": {
+    "ok": true,
+    "upgrade": null
+   },
+   "fn": "prove"
+  },
+  {
+   "args": {
+    "allowPrefix": false,
+    "secret": "wrong",
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": {
+    "ok": false,
+    "upgrade": null
+   },
+   "fn": "prove"
+  },
+  {
+   "args": {
+    "allowPrefix": true,
+    "secret": "abababababababababababababababababababababababababababababababab",
+    "stored": "271a413bd339c5709fdceaec0000000000000000000000000000000000000000"
+   },
+   "expect": {
+    "ok": true,
+    "upgrade": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "fn": "prove"
+  },
+  {
+   "args": {
+    "allowPrefix": false,
+    "secret": "abababababababababababababababababababababababababababababababab",
+    "stored": "271a413bd339c5709fdceaec0000000000000000000000000000000000000000"
+   },
+   "expect": {
+    "ok": false,
+    "upgrade": null
+   },
+   "fn": "prove"
+  },
+  {
+   "args": {
+    "allowPrefix": true,
+    "secret": "wrong",
+    "stored": "271a413bd339c5709fdceaec0000000000000000000000000000000000000000"
+   },
+   "expect": {
+    "ok": false,
+    "upgrade": null
+   },
+   "fn": "prove"
+  },
+  {
+   "args": {
+    "allowPrefix": false,
+    "secret": "",
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": {
+    "ok": false,
+    "upgrade": null
+   },
+   "fn": "prove"
+  },
+  {
+   "args": {
+    "allowPrefix": false,
+    "secret": null,
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": {
+    "ok": false,
+    "upgrade": null
+   },
+   "fn": "prove"
+  },
+  {
+   "args": {
+    "allowPrefix": false,
+    "secret": 5,
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": {
+    "ok": false,
+    "upgrade": null
+   },
+   "fn": "prove"
+  },
+  {
+   "args": {
+    "adopted": false,
+    "collected": false
+   },
+   "expect": "pending",
+   "fn": "state"
+  },
+  {
+   "args": {
+    "adopted": true,
+    "collected": false
+   },
+   "expect": "adopted",
+   "fn": "state"
+  },
+  {
+   "args": {
+    "adopted": true,
+    "collected": true
+   },
+   "expect": "collected",
+   "fn": "state"
+  },
+  {
+   "args": {
+    "adopted": false,
+    "collected": true
+   },
+   "expect": "collected",
+   "fn": "state"
+  },
+  {
+   "args": {
+    "collectedAt": null,
+    "now": 1797600000
+   },
+   "expect": false,
+   "fn": "collect_expired"
+  },
+  {
+   "args": {
+    "collectedAt": 1797599400,
+    "now": 1797600000
+   },
+   "expect": false,
+   "fn": "collect_expired"
+  },
+  {
+   "args": {
+    "collectedAt": 1797599399,
+    "now": 1797600000
+   },
+   "expect": true,
+   "fn": "collect_expired"
+  },
+  {
+   "args": {
+    "collectedAt": 1797599399.5,
+    "now": 1797600000
+   },
+   "expect": true,
+   "fn": "collect_expired"
+  },
+  {
+   "args": {
+    "cid": "ABCD-EFGH-JKMN",
+    "manager": "https://m.example/"
+   },
+   "expect": "https://m.example/adopt#ABCD-EFGH-JKMN",
+   "fn": "qr"
+  },
+  {
+   "args": {
+    "board": "rak7268",
+    "cid": "ABCD-EFGH-JKMN",
+    "eui": "a840411e5e4c4150",
+    "manager": "https://m.example",
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": "https://m.example/adopt#o1.ABCD-EFGH-JKMN.a840411e5e4c4150.271a413bd339c5709fdceaec.rak7268",
+   "fn": "offline_qr"
+  },
+  {
+   "args": {
+    "text": "https://m.example/adopt#ABCD-EFGH-JKMN"
+   },
+   "expect": {
+    "board": null,
+    "claim_id": "ABCD-EFGH-JKMN",
+    "eui": null,
+    "manager": "https://m.example",
+    "offline": false,
+    "prefix": null
+   },
+   "fn": "parse_qr"
+  },
+  {
+   "args": {
+    "text": "https://m.example/base/adopt#abcd-efgh-jkmn"
+   },
+   "expect": {
+    "board": null,
+    "claim_id": "ABCD-EFGH-JKMN",
+    "eui": null,
+    "manager": "https://m.example/base",
+    "offline": false,
+    "prefix": null
+   },
+   "fn": "parse_qr"
+  },
+  {
+   "args": {
+    "text": "https://m.example/adopt#o1.ABCD-EFGH-JKMN.a840411e5e4c4150.271a413bd339c5709fdceaec.rak7268"
+   },
+   "expect": {
+    "board": "rak7268",
+    "claim_id": "ABCD-EFGH-JKMN",
+    "eui": "a840411e5e4c4150",
+    "manager": "https://m.example",
+    "offline": true,
+    "prefix": "271a413bd339c5709fdceaec"
+   },
+   "fn": "parse_qr"
+  },
+  {
+   "args": {
+    "text": "https://m.example/adopt#o1.ABCD-EFGH-JKMN.a840411e5e4c4150.271a413bd339c5709fdceaec.rak.7268.x"
+   },
+   "expect": {
+    "board": "rak.7268.x",
+    "claim_id": "ABCD-EFGH-JKMN",
+    "eui": "a840411e5e4c4150",
+    "manager": "https://m.example",
+    "offline": true,
+    "prefix": "271a413bd339c5709fdceaec"
+   },
+   "fn": "parse_qr"
+  },
+  {
+   "args": {
+    "text": "ftp://m.example/adopt#ABCD-EFGH-JKMN"
+   },
+   "expect": null,
+   "fn": "parse_qr"
+  },
+  {
+   "args": {
+    "text": "https://m.example/other#ABCD-EFGH-JKMN"
+   },
+   "expect": null,
+   "fn": "parse_qr"
+  },
+  {
+   "args": {
+    "text": "https:///adopt#ABCD-EFGH-JKMN"
+   },
+   "expect": null,
+   "fn": "parse_qr"
+  },
+  {
+   "args": {
+    "text": "https://m.example/adopt"
+   },
+   "expect": null,
+   "fn": "parse_qr"
+  },
+  {
+   "args": {
+    "text": "  https://m.example:8443/adopt#ABCD-EFGH-JKMN  "
+   },
+   "expect": {
+    "board": null,
+    "claim_id": "ABCD-EFGH-JKMN",
+    "eui": null,
+    "manager": "https://m.example:8443",
+    "offline": false,
+    "prefix": null
+   },
+   "fn": "parse_qr"
+  },
+  {
+   "args": {
+    "text": null
+   },
+   "expect": null,
+   "fn": "parse_qr"
+  },
+  {
+   "args": {
+    "text": "https://m.example/adopt?x=1#ABCD-EFGH-JKMN"
+   },
+   "expect": {
+    "board": null,
+    "claim_id": "ABCD-EFGH-JKMN",
+    "eui": null,
+    "manager": "https://m.example",
+    "offline": false,
+    "prefix": null
+   },
+   "fn": "parse_qr"
+  },
+  {
+   "args": {
+    "certSha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "eui": "a840411e5e4c4150",
+    "nonce": "1797600000.abc_DEF-1.2"
+   },
+   "expect": "70756c7a61722d68656c6c6f0a613834303431316535653463343135300a313739373630303030302e6162635f4445462d312e320a63646364636463646364636463646364636463646364636463646364636463646364636463646364636463646364636463646364636463646364636463646364",
+   "fn": "hello_message"
+  },
+  {
+   "args": {
+    "certSha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "eui": "a840411e5e4c4150",
+    "nonce": "1797600000.abc_DEF-1.2",
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": "4dc3fbf3117fb4ca5769ff05f5c38e9024fdb1f387cefd3f0b1fe82b41dbff70",
+   "fn": "sign_hello"
+  },
+  {
+   "args": {
+    "certSha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "eui": "a840411e5e4c4150",
+    "nonce": "1797600000.abc_DEF-1.2",
+    "now": 1797600005,
+    "sig": "4dc3fbf3117fb4ca5769ff05f5c38e9024fdb1f387cefd3f0b1fe82b41dbff70",
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": null,
+   "fn": "verify_hello"
+  },
+  {
+   "args": {
+    "certSha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "eui": "a840411e5e4c4150",
+    "nonce": "1797600000.abc_DEF-1.2",
+    "now": 1797600121,
+    "sig": "4dc3fbf3117fb4ca5769ff05f5c38e9024fdb1f387cefd3f0b1fe82b41dbff70",
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": [
+    400,
+    "That hello is stale. Ask the gateway again."
+   ],
+   "fn": "verify_hello"
+  },
+  {
+   "args": {
+    "certSha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "eui": "a840411e5e4c4150",
+    "nonce": "1797600000.abc_DEF-1.2",
+    "now": 1797600000,
+    "sig": "0000000000000000000000000000000000000000000000000000000000000000",
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": [
+    403,
+    "That hello was not signed by this gateway."
+   ],
+   "fn": "verify_hello"
+  },
+  {
+   "args": {
+    "certSha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "eui": "a840411e5e4c4150",
+    "nonce": "1797600000.abc_DEF-1.2",
+    "now": 1797600000,
+    "sig": "4dc3fbf3117fb4ca5769ff05f5c38e9024fdb1f387cefd3f0b1fe82b41dbff70",
+    "stored": "271a413bd339c5709fdceaec0000000000000000000000000000000000000000"
+   },
+   "expect": [
+    409,
+    "The manager has not heard from this gateway yet. Scan its label."
+   ],
+   "fn": "verify_hello"
+  },
+  {
+   "args": {
+    "certSha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "eui": "a840411e5e4c4150",
+    "nonce": "bad",
+    "now": 1797600000,
+    "sig": "4dc3fbf3117fb4ca5769ff05f5c38e9024fdb1f387cefd3f0b1fe82b41dbff70",
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": [
+    400,
+    "Malformed hello."
+   ],
+   "fn": "verify_hello"
+  },
+  {
+   "args": {
+    "certSha256": "xyz",
+    "eui": "a840411e5e4c4150",
+    "nonce": "1797600000.abc_DEF-1.2",
+    "now": 1797600000,
+    "sig": "4dc3fbf3117fb4ca5769ff05f5c38e9024fdb1f387cefd3f0b1fe82b41dbff70",
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": [
+    400,
+    "Malformed hello."
+   ],
+   "fn": "verify_hello"
+  },
+  {
+   "args": {
+    "certSha256": "",
+    "eui": "a840411e5e4c4150",
+    "nonce": "1797600000.abc_DEF-1.2",
+    "now": 1797600000,
+    "sig": "2fe015fc0a631f303b28f0639ec1e9d80a0f66ce4a8191a1ea9d70a66b5d3680",
+    "stored": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a"
+   },
+   "expect": null,
+   "fn": "verify_hello"
+  }
+ ]
+}

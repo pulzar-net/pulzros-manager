@@ -13,9 +13,12 @@ are a device's words, shown on pages people trust.
 from __future__ import annotations
 
 import ipaddress
+import json
 import re
 from datetime import UTC, datetime
 from typing import Any
+
+from . import _core
 
 UPLINK = re.compile(r'^(wan(_[A-Za-z0-9_]{1,24})?|wwifi2?|wwan|usbwan)$')
 UPLINK_KINDS = ('ethernet', 'wifi', 'cellular', 'usb-cellular')
@@ -508,144 +511,34 @@ def radios(raw: Any) -> dict | None:
 
 LAN_POLICIES = ('parkeze', 'internet')
 MAX_CLIENTS = 256
-_LAN_PORT = re.compile(r'^[A-Za-z0-9._-]{1,16}$')
-_EPOCH = re.compile(r'^[A-Za-z0-9._-]{1,64}$')
-_TUNNEL = re.compile(r'^[a-z][a-z0-9]{0,9}$')
-_ENDPOINT = re.compile(r'^[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$')
 WIREGUARD_KEY = re.compile(r'^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]=$')
 # A tunnel is up while its last handshake is this recent: a session's 180 s
 # and WireGuard's 90 s of renewing it, for firmware that does not say `up`.
 HANDSHAKE_FRESH = 270
 
 
-def _when(value: Any) -> datetime | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
-        return None
-    return datetime.fromtimestamp(value, UTC)
-
-
-def _lan_port(value: Any) -> str | None:
-    return value if isinstance(value, str) and _LAN_PORT.match(value) else None
-
-
-def _traffic(value: Any) -> dict:
-    out = {}
-    for name, counts in (value or {}).items() if isinstance(value, dict) else ():
-        if isinstance(name, str) and len(name) <= 16 and isinstance(counts, dict):
-            out[name] = {k: int(counts[k]) for k in ('txBytes', 'rxBytes')
-                         if isinstance(counts.get(k), int) and not isinstance(counts.get(k), bool)}
-    return out
-
-
-def _links(value: Any) -> list:
-    """Each LAN port's link: up, Mb/s, duplex, and carrier changes since boot."""
-    out = []
-    for link in (value if isinstance(value, list) else [])[:16]:
-        if not isinstance(link, dict) or not _lan_port(link.get('name')):
-            continue
-        up = link.get('up') is True
-        out.append({'name': link['name'], 'up': up,
-                    'speed': count(link.get('speed')) if up else None,
-                    'duplex': link.get('duplex') if up and link.get('duplex') in ('full', 'half') else None,
-                    'carrierChanges': count(link.get('carrierChanges'))})
-    return out
-
-
-def _wireguard_key(value: Any) -> str | None:
-    return value if isinstance(value, str) and WIREGUARD_KEY.match(value) else None
-
-
 def tunnels(value: Any, at: datetime) -> list:
     """The WireGuard tunnels the gateway dials out to a customer's own
     servers, as of `at`, the report's time. Public keys only: the gateway
     never sends a private one."""
-    out = []
-    for t in (value if isinstance(value, list) else [])[:4]:
-        if not isinstance(t, dict) or not isinstance(t.get('name'), str) or not _TUNNEL.match(t['name']):
-            continue
-        handshake = count(t.get('latestHandshake'))
-        up = t.get('up') if isinstance(t.get('up'), bool) else (
-            handshake is not None and at.timestamp() - handshake < HANDSHAKE_FRESH)
-        endpoint = t.get('endpoint')
-        out.append({
-            'name': t['name'],
-            'address': subnet(t.get('address')),
-            'endpoint': endpoint if isinstance(endpoint, str) and _ENDPOINT.match(endpoint) else None,
-            'serverKey': _wireguard_key(t.get('serverKey')),
-            'publicKey': _wireguard_key(t.get('publicKey')),
-            'internet': t.get('internet') is True,
-            'reach': t.get('reach') if t.get('reach') in ('none', 'lan', 'devices') else 'none',
-            'devices': [a for a in map(address, (t.get('devices') or [])[:32]) if a],
-            'latestHandshake': handshake,
-            'up': up,
-            'rxBytes': count(t.get('rxBytes')),
-            'txBytes': count(t.get('txBytes')),
-        })
-    return out
+    report = {'configured': True, 'tunnels': value}
+    return json.loads(_core.lan_lan(json.dumps(report, default=str), at.timestamp()))[0]['tunnels']
 
 
 def lan(report: Any, at: datetime | None = None) -> tuple[dict | None, list]:
     """(summary, clients) from a `lan` document, or (None, []) when the
     gateway has no LAN. `at` is when it was reported, for a tunnel's
-    handshake age. Times come back as aware datetimes."""
-    if not isinstance(report, dict) or not report.get('configured'):
+    handshake age. Times come back as aware datetimes.
+
+    The Rust core reads the document; only the datetimes are made here."""
+    if not isinstance(report, dict):
         return None, []
-    scanned = _when(report.get('scannedAt'))
-    prefix = count(report.get('prefix'))
-    summary = {
-        'configured': True,
-        'address': address(report.get('address')),
-        'ports': [p for p in report.get('ports') or [] if isinstance(p, str) and len(p) <= 16][:16],
-        'prefix': prefix if prefix is not None and 8 <= prefix <= 32 else None,
-        'links': _links(report.get('links')),
-        # The gateway's own address on each other subnet of the bridge.
-        'addresses': [a for a in map(subnet, report.get('addresses') or []) if a][:8],
-        # Ports exposed to a client; one pointing at a client stays listed
-        # while it is off.
-        'exposed': [{'proto': e.get('proto') if e.get('proto') in ('tcp', 'udp') else None,
-                     'port': count(e.get('port')), 'ip': address(e.get('ip')),
-                     'dport': count(e.get('dport')),
-                     # Turned off without being forgotten; absent before PulzrOS 0.7.22, which is on.
-                     'enabled': e.get('enabled') is not False}
-                    for e in report.get('exposed') or [] if isinstance(e, dict)][:32],
-        'forwards': [{'port': count(f.get('port'), 40000, 40015), 'ip': address(f.get('ip')),
-                      'dport': count(f.get('dport'), 1, 65535), 'expiresIn': count(f.get('expiresIn'))}
-                     for f in report.get('forwards') or [] if isinstance(f, dict)][:16],
-        'scannedAt': scanned.isoformat() if scanned else None,
-        # Each client's traffic is a running total within this.
-        'usageEpoch': report['usageEpoch'] if isinstance(report.get('usageEpoch'), str)
-        and _EPOCH.match(report['usageEpoch']) else None,
-        'tunnels': tunnels(report.get('tunnels'), at or datetime.now(UTC)),
-    }
-    clients = []
-    for c in (report.get('clients') or [])[:MAX_CLIENTS]:
-        if not isinstance(c, dict):
-            continue
-        client_mac = mac(c.get('mac'))
-        if client_mac is None:
-            continue
-        name = c.get('hostname') if isinstance(c.get('hostname'), str) else None
-        clients.append({
-            'mac': client_mac,
-            'ip': address(c.get('ip')),
-            'hostname': name[:64] if name else None,
-            'reserved': address(c.get('reserved')),
-            'policy': c.get('policy') if c.get('policy') in LAN_POLICIES else None,
-            'online': c.get('online') is True,
-            # The port the bridge last learned it on.
-            'port': _lan_port(c.get('port')),
-            # Its address came from its own ARP, not a lease: a static device.
-            # on_lan False is one no subnet of the LAN reaches yet.
-            'learned': c.get('learned') is True,
-            'on_lan': c.get('onLan') if isinstance(c.get('onLan'), bool) and c.get('learned') is True else None,
-            'first_seen': _when(c.get('firstSeen')),
-            'last_seen': _when(c.get('lastSeen')),
-            'lease_expires': _when(c.get('leaseExpires')),
-            'traffic': _traffic(c.get('traffic')),
-            'services': services(c.get('services')),
-            # Hidden from the client list by a person (lan-ignore).
-            'ignored_at': _when(c.get('ignoredAt')),
-        })
+    at = at or datetime.now(UTC)
+    summary, clients = json.loads(_core.lan_lan(json.dumps(report, default=str), at.timestamp()))
+    for c in clients:
+        for k in ('first_seen', 'last_seen', 'lease_expires', 'ignored_at'):
+            if c[k] is not None:
+                c[k] = datetime.fromisoformat(c[k])
     return summary, clients
 
 

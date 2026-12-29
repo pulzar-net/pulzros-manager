@@ -6,3 +6,8 @@ dist/
 .venv/
 *.db
 *.pem
+
+# Rust and the native module
+target/
+src/pulzros_manager/*.so
+src/pulzros_manager/*.pyd

@@ -1,0 +1,217 @@
+{
+ "about": "Management channel topics, requests and pushes. A request's id is random and left out.",
+ "cases": [
+  {
+   "args": {
+    "payload": "{\"id\": \"push\", \"ok\": true, \"push\": \"uplinks\", \"result\": {\"uplinks\": []}, \"at\": 1797600000}",
+    "topic": "parkeze/gateway/9483C4FFFE18A2B0/mgmt/response"
+   },
+   "expect": {
+    "at": 1797600000,
+    "eui": "9483c4fffe18a2b0",
+    "kind": "uplinks",
+    "result": {
+     "uplinks": []
+    }
+   },
+   "fn": "parse_push"
+  },
+  {
+   "args": {
+    "payload": "{\"id\": \"push\", \"ok\": true, \"push\": \"power\", \"result\": {\"input\": \"lost\"}}",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/response"
+   },
+   "expect": {
+    "at": null,
+    "eui": "9483c4fffe18a2b0",
+    "kind": "power",
+    "result": {
+     "input": "lost"
+    }
+   },
+   "fn": "parse_push"
+  },
+  {
+   "args": {
+    "payload": "{\"id\": \"push\", \"ok\": true, \"push\": \"lan\", \"result\": {}, \"at\": true}",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/response"
+   },
+   "expect": {
+    "at": null,
+    "eui": "9483c4fffe18a2b0",
+    "kind": "lan",
+    "result": {}
+   },
+   "fn": "parse_push"
+  },
+  {
+   "args": {
+    "payload": "{\"id\": \"push\", \"ok\": true, \"push\": \"secrets\", \"result\": {}}",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/response"
+   },
+   "expect": null,
+   "fn": "parse_push"
+  },
+  {
+   "args": {
+    "payload": "{\"id\": \"push\", \"ok\": false, \"push\": \"lan\", \"result\": {}}",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/response"
+   },
+   "expect": null,
+   "fn": "parse_push"
+  },
+  {
+   "args": {
+    "payload": "{\"id\": \"abc\", \"ok\": true, \"result\": {}}",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/response"
+   },
+   "expect": null,
+   "fn": "parse_push"
+  },
+  {
+   "args": {
+    "payload": "{\"id\": \"push\", \"ok\": true, \"push\": \"dns\", \"result\": []}",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/response"
+   },
+   "expect": null,
+   "fn": "parse_push"
+  },
+  {
+   "args": {
+    "payload": "{\"id\": \"push\", \"ok\": true, \"push\": \"lan\", \"result\": {}}",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/request"
+   },
+   "expect": null,
+   "fn": "parse_push"
+  },
+  {
+   "args": {
+    "payload": "{\"id\": \"push\", \"ok\": true, \"push\": \"lan\", \"result\": {}}",
+    "topic": "parkeze/gateway/zz/mgmt/response"
+   },
+   "expect": null,
+   "fn": "parse_push"
+  },
+  {
+   "args": {
+    "payload": "{\"id\": \"push\", \"ok\": true, \"push\": \"lan\", \"result\": {}}",
+    "topic": "other/gateway/9483c4fffe18a2b0/mgmt/response"
+   },
+   "expect": null,
+   "fn": "parse_push"
+  },
+  {
+   "args": {
+    "payload": "{\"id\": \"push\", \"ok\": true, \"push\": \"lan\", \"result\": {}}",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/response/x"
+   },
+   "expect": null,
+   "fn": "parse_push"
+  },
+  {
+   "args": {
+    "payload": "�",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/response"
+   },
+   "expect": null,
+   "fn": "parse_push"
+  },
+  {
+   "args": {
+    "payload": "",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/state"
+   },
+   "expect": [
+    "9483c4fffe18a2b0",
+    null
+   ],
+   "fn": "parse_state"
+  },
+  {
+   "args": {
+    "payload": "{\"lan\": {}}",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/state"
+   },
+   "expect": [
+    "9483c4fffe18a2b0",
+    {
+     "lan": {}
+    }
+   ],
+   "fn": "parse_state"
+  },
+  {
+   "args": {
+    "payload": "[]",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/state"
+   },
+   "expect": null,
+   "fn": "parse_state"
+  },
+  {
+   "args": {
+    "payload": "not json",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/state"
+   },
+   "expect": null,
+   "fn": "parse_state"
+  },
+  {
+   "args": {
+    "payload": "{}",
+    "topic": "parkeze/gateway/9483c4fffe18a2b0/mgmt/response"
+   },
+   "expect": null,
+   "fn": "parse_state"
+  },
+  {
+   "args": {
+    "args": {},
+    "op": "status"
+   },
+   "expect": {
+    "op": "status"
+   },
+   "fn": "request"
+  },
+  {
+   "args": {
+    "args": {
+     "mac": "a8:61:0a:33:00:01",
+     "policy": "internet"
+    },
+    "op": "lan-policy"
+   },
+   "expect": {
+    "mac": "a8:61:0a:33:00:01",
+    "op": "lan-policy",
+    "policy": "internet"
+   },
+   "fn": "request"
+  },
+  {
+   "args": {
+    "args": {},
+    "op": "exec"
+   },
+   "error": [
+    "exec is not an operation a PulzrOS gateway performs.",
+    400
+   ],
+   "fn": "request"
+  },
+  {
+   "args": {
+    "args": {
+     "id": "x"
+    },
+    "op": "status"
+   },
+   "error": [
+    "id and op are set here.",
+    400
+   ],
+   "fn": "request"
+  }
+ ]
+}

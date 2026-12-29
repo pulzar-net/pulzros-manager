@@ -1,0 +1,18 @@
+# One implementation: the Rust core (crates/pulzros-manager), and the Python
+# package as a binding over it (crates/pulzros-manager-py, built by maturin).
+[workspace]
+resolver = "3"
+members = ["crates/pulzros-manager", "crates/pulzros-manager-py"]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+authors = ["Pulzar LLC"]
+repository = "https://github.com/pulzar-net/pulzros-manager"
+homepage = "https://oss.pulzr.net/pulzros-manager/"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
