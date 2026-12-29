@@ -24,7 +24,7 @@ base64 = "0.22"
 ed25519-dalek = { version = "3", default-features = false, features = ["pem", "pkcs8", "fast", "zeroize"] }
 getrandom = "0.3"
 hex = "0.4"
-hmac = "0.12"
+hmac = "0.13"
 ipnet = "2"
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 p384 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
