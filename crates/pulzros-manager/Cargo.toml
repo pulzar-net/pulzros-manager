@@ -22,7 +22,7 @@ console = ["dep:reqwest"]
 [dependencies]
 base64 = "0.22"
 ed25519-dalek = { version = "3", default-features = false, features = ["pem", "pkcs8", "fast", "zeroize"] }
-getrandom = "0.3"
+getrandom = "0.4"
 hex = "0.4"
 hmac = "0.12"
 ipnet = "2"
