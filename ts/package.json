@@ -1,0 +1,33 @@
+{
+  "name": "@pulzr/pulzros-manager",
+  "version": "0.3.0",
+  "description": "The PulzrOS management protocol's documents as TypeScript types, generated from its spec.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p ."
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pulzar-net/pulzros-manager.git",
+    "directory": "ts"
+  },
+  "homepage": "https://oss.pulzr.net/pulzros-manager/",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

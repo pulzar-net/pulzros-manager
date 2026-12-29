@@ -120,3 +120,17 @@ def test_power_push():
         {'state': 'ok', 'remainingPercent': 82, 'voltage': 12.6}
     assert documents.power_push({'input': 'sideways'}) is None
     assert documents.power_push('lost') is None
+
+
+def test_one_odd_value_costs_only_itself():
+    """NaN, infinity and a lone surrogate cross to the core as null (U+FFFD in
+    a string): the client keeps everything else."""
+    at = datetime(2026, 12, 21, tzinfo=UTC)
+    summary, clients = documents.lan({
+        'configured': True, 'address': '192.168.10.1', 'prefix': 24,
+        'clients': [{'mac': 'a8:61:0a:33:00:01', 'ip': '192.168.10.20', 'hostname': 'plc\ud800',
+                     'online': True, 'firstSeen': float('nan'), 'services': [80, float('inf')]}],
+    }, at)
+    assert summary['prefix'] == 24
+    assert len(clients) == 1 and clients[0]['ip'] == '192.168.10.20'
+    assert clients[0]['first_seen'] is None

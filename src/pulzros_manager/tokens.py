@@ -14,30 +14,35 @@ for three things:
 The signature covers the base64 text, never the JSON: that text is the byte
 string a gateway verifies before decoding. Each JSON payload carries `typ`,
 so that a token and a bundle can never be swapped for each other.
+
+Signing and checking are the Rust core's (pulzros_manager._core).
 """
 
 from __future__ import annotations
 
-import base64
 import json
 import re
 import time
 from dataclasses import dataclass
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from . import _core
 
 EUI = re.compile(r'^[0-9a-f]{16}$')
 NONCE = re.compile(r'^[0-9a-f]{24}$')
 ISSUED = re.compile(r'^-?[0-9]{1,12}$')
-MAX_TTL = 3600
-DEFAULT_TTL = 300
+MAX_TTL = _core.TOKENS_MAX_TTL
+DEFAULT_TTL = _core.TOKENS_DEFAULT_TTL
 # A gateway enforces ten minutes on its challenges itself; a manager refuses
 # only those far enough out to be hoarded, since a gateway that never had NTP
 # can be well off.
 CHALLENGE_MAX_AGE = 86400
 CHALLENGE_MAX_AHEAD = 3600
+
+# The key types, as the core implements them: `key.public_key().verify(sig,
+# data)` raises InvalidSignature, as the cryptography package's keys do.
+Ed25519PrivateKey = _core.SigningKey
+Ed25519PublicKey = _core.VerifyingKey
+InvalidSignature = _core.InvalidSignature
 
 
 class TokenError(ValueError):
@@ -50,42 +55,36 @@ class TokenError(ValueError):
         self.status = status
 
 
-def _encode(payload: dict) -> str:
-    text = json.dumps(payload, separators=(',', ':'), sort_keys=True)
-    return base64.b64encode(text.encode()).decode()
+def _refused(e: _core.Refused) -> TokenError:
+    return TokenError(*e.args)
 
 
 @dataclass(frozen=True)
 class Signer:
     """A manager's recovery key."""
-    key: Ed25519PrivateKey
+    key: _core.SigningKey
 
     @classmethod
     def generate(cls) -> Signer:
-        return cls(Ed25519PrivateKey.generate())
+        return cls(_core.SigningKey.generate())
 
     @classmethod
     def from_pem(cls, pem: bytes | str) -> Signer:
-        if isinstance(pem, str):
-            pem = pem.encode()
-        key = serialization.load_pem_private_key(pem, password=None)
-        if not isinstance(key, Ed25519PrivateKey):
-            raise TokenError('The recovery key must be an Ed25519 key.')
-        return cls(key)
+        if isinstance(pem, bytes):
+            pem = pem.decode('ascii', 'replace')
+        try:
+            return cls(_core.SigningKey.from_pem(pem))
+        except _core.Refused as e:
+            raise _refused(e) from None
 
     def private_pem(self) -> bytes:
-        return self.key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                      serialization.NoEncryption())
+        return self.key.private_pem()
 
     def public_pem(self) -> str:
         """The public key as a gateway stores it, and as the bundle's
         `recoveryPublicKey` carries it: SubjectPublicKeyInfo PEM, which
         `openssl pkeyutl -verify -pubin -rawin` reads."""
-        return self.key.public_key().public_bytes(serialization.Encoding.PEM,
-                                                  serialization.PublicFormat.SubjectPublicKeyInfo).decode()
-
-    def _sign(self, text: str) -> str:
-        return base64.b64encode(self.key.sign(text.encode())).decode()
+        return self.key.public_pem()
 
     def sign_in(self, gateway: str, subject: str, ttl: int = DEFAULT_TTL, *, now: float | None = None,
                 terminal_request: str | None = None, shell: bool = False) -> str:
@@ -96,77 +95,53 @@ class Signer:
         is waiting on (`console-signin`), which its web console refuses; shell
         lets that terminal session drop to a root shell.
         """
-        gateway = gateway.lower()
-        if not EUI.match(gateway):
+        if not isinstance(gateway, str):
             raise TokenError('A sign-in token names one gateway by its EUI.')
-        if not subject:
+        if not isinstance(subject, str) or not subject:
             raise TokenError('A sign-in token names the person it signs in.')
-        if terminal_request is not None and (not isinstance(terminal_request, str) or len(terminal_request) > 32):
+        if terminal_request is not None and not isinstance(terminal_request, str):
             raise TokenError('Malformed request.')
-        if shell and terminal_request is None:
-            raise TokenError('A shell is for a terminal sign-in.')
-        claims: dict = {'typ': 'sso', 'sub': subject, 'device': gateway,
-                        'exp': int(now if now is not None else time.time()) + min(int(ttl), MAX_TTL)}
-        if terminal_request is not None:
-            claims['aud'] = 'terminal'
-            claims['req'] = terminal_request
-        if shell:
-            claims['shell'] = True
-        encoded = _encode(claims)
-        return f'{encoded}.{self._sign(encoded)}'
+        try:
+            return self.key.sign_in(gateway, subject, int(ttl), now if now is not None else time.time(),
+                                    terminal_request, bool(shell))
+        except _core.Refused as e:
+            raise _refused(e) from None
 
     def bundle(self, bundle: dict) -> dict:
         """An adoption bundle signed for a gateway that cannot reach its
         manager: `{bundle, signature}`, pasted or scanned in at the gateway."""
-        if not isinstance(bundle, dict) or not bundle.get('eui'):
+        if not isinstance(bundle, dict):
             raise TokenError('A bundle names its gateway.')
-        encoded = _encode({**bundle, 'typ': 'bundle'})
-        return {'bundle': encoded, 'signature': self._sign(encoded)}
+        try:
+            encoded, signature = self.key.bundle(json.dumps(bundle))
+        except _core.Refused as e:
+            raise _refused(e) from None
+        return {'bundle': encoded, 'signature': signature}
 
     def challenge(self, challenge: str, *, now: float | None = None) -> str:
         """The signature a gateway's recovery challenge asks for:
         `<eui>.<nonce>.<issued>`, or the same with `.shell` for one whose
         session may drop to a root shell. Whether this person may recover
         this gateway is the caller's to decide first."""
-        # A technician types this from the gateway's screen, so a refusal
-        # names the part that is wrong.
-        parts = (challenge or '').strip().lower().split('.')
-        if len(parts) == 4 and parts[3] == 'shell':
-            parts = parts[:3]
-        if len(parts) != 3:
-            raise TokenError('That is not a recovery challenge.')
-        eui, nonce, issued = parts
-        if not EUI.match(eui):
-            raise TokenError('That challenge does not name a gateway.')
-        if not NONCE.match(nonce):
-            raise TokenError('Malformed challenge nonce.')
-        if not ISSUED.match(issued):
-            raise TokenError('Malformed challenge timestamp.')
-        age = (now if now is not None else time.time()) - int(issued)
-        if age > CHALLENGE_MAX_AGE:
-            raise TokenError('That challenge is more than a day old. Generate a fresh one on the gateway.',
-                             status=410)
-        if age < -CHALLENGE_MAX_AHEAD:
-            raise TokenError("That challenge is dated in the future. Check the gateway's clock.")
-        return base64.b64encode(self.key.sign(challenge.strip().encode())).decode()
+        try:
+            return self.key.challenge(challenge or '', now if now is not None else time.time())
+        except _core.Refused as e:
+            raise _refused(e) from None
 
 
-def public_key(pem: str | bytes) -> Ed25519PublicKey:
-    if isinstance(pem, str):
-        pem = pem.encode()
-    key = serialization.load_pem_public_key(pem)
-    if not isinstance(key, Ed25519PublicKey):
-        raise TokenError('Not an Ed25519 public key.')
-    return key
+def public_key(pem: str | bytes) -> _core.VerifyingKey:
+    if isinstance(pem, bytes):
+        pem = pem.decode('ascii', 'replace')
+    try:
+        return _core.VerifyingKey.from_pem(pem)
+    except _core.Refused as e:
+        raise _refused(e) from None
 
 
 def verify(pem: str | bytes, token: str, typ: str) -> dict | None:
     """The payload of a token or bundle signed by `pem`'s key and of type
     `typ`, or None. What a gateway checks; here for tests and tools."""
-    encoded, _, signature = (token or '').partition('.')
-    try:
-        public_key(pem).verify(base64.b64decode(signature, validate=True), encoded.encode())
-        payload = json.loads(base64.b64decode(encoded, validate=True))
-    except (InvalidSignature, ValueError):
-        return None
-    return payload if isinstance(payload, dict) and payload.get('typ') == typ else None
+    if isinstance(pem, bytes):
+        pem = pem.decode('ascii', 'replace')
+    found = _core.tokens_verify(pem, token or '', typ)
+    return json.loads(found) if found is not None else None

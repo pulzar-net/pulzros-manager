@@ -119,3 +119,12 @@ def test_an_upload_streams_a_file_and_keeps_to_the_allowed_routes():
 def test_redacted():
     assert redacted({'ssid': 'x', 'key': 'secret', 'eap': {'identity': 'i', 'password': 'p'}}) == \
         {'ssid': 'x', 'eap': {'identity': 'i'}}
+
+
+def test_odd_numbers_and_strings_cross():
+    """What Python's json reads, a reply may carry: NaN, 1e309, a lone
+    surrogate. Each is null (U+FFFD in a string), never the whole answer."""
+    reply = Reply(200, {}, b'{"a": NaN, "b": 1e309, "c": "x\\ud800", "d": 1}')
+    assert reply.json() == {'a': None, 'b': None, 'c': 'x\ufffd', 'd': 1}
+    assert redacted({'level': float('nan'), 'password': 'p', 'name': 'n\udc00'}) == {
+        'level': None, 'name': 'n\ufffd'}

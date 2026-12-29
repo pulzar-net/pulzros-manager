@@ -1,0 +1,428 @@
+{
+ "about": "The `lan` document as a manager reads it. Times are ISO 8601.",
+ "cases": [
+  {
+   "args": {
+    "at": 1797811200.0,
+    "report": {
+     "configured": false
+    }
+   },
+   "expect": [
+    null,
+    []
+   ],
+   "fn": "lan"
+  },
+  {
+   "args": {
+    "at": 1797811200.0,
+    "report": {
+     "configured": true
+    }
+   },
+   "expect": [
+    {
+     "address": null,
+     "addresses": [],
+     "configured": true,
+     "exposed": [],
+     "forwards": [],
+     "links": [],
+     "ports": [],
+     "prefix": null,
+     "scannedAt": null,
+     "tunnels": [],
+     "usageEpoch": null
+    },
+    []
+   ],
+   "fn": "lan"
+  },
+  {
+   "args": {
+    "at": 1797811200.0,
+    "report": {
+     "address": "192.168.10.1",
+     "addresses": [
+      "10.0.0.1/24",
+      "bad",
+      "192.168.20.1/24"
+     ],
+     "clients": [
+      {
+       "firstSeen": 1797500000,
+       "hostname": "plcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplc",
+       "ignoredAt": 1797590000,
+       "ip": "192.168.10.20",
+       "lastSeen": 1797599999.5,
+       "learned": true,
+       "leaseExpires": 0,
+       "mac": "A8-61-0A-33-00-01",
+       "onLan": false,
+       "online": true,
+       "policy": "internet",
+       "port": "lan1",
+       "reserved": "192.168.10.20",
+       "services": [
+        80,
+        9999,
+        22,
+        "x"
+       ],
+       "traffic": {
+        "wan": {
+         "rxBytes": true,
+         "txBytes": 10
+        },
+        "xxxxxxxxxxxxxxxxx": {}
+       }
+      },
+      {
+       "mac": "not a mac"
+      },
+      {
+       "firstSeen": true,
+       "mac": "a8:61:0a:33:00:02",
+       "onLan": true,
+       "online": "yes",
+       "policy": "evil",
+       "port": "bad port!"
+      },
+      "x"
+     ],
+     "configured": true,
+     "exposed": [
+      {
+       "dport": 80,
+       "ip": "192.168.10.20",
+       "port": 8080,
+       "proto": "tcp"
+      },
+      {
+       "enabled": false,
+       "ip": "nope",
+       "port": -1,
+       "proto": "icmp"
+      },
+      "x"
+     ],
+     "forwards": [
+      {
+       "dport": 22,
+       "expiresIn": 600,
+       "ip": "192.168.10.20",
+       "port": 40001
+      },
+      {
+       "dport": 70000,
+       "ip": "192.168.10.20",
+       "port": 39999
+      }
+     ],
+     "links": [
+      {
+       "carrierChanges": 3,
+       "duplex": "full",
+       "name": "lan1",
+       "speed": 1000,
+       "up": true
+      },
+      {
+       "duplex": "half",
+       "name": "lan2",
+       "speed": 100,
+       "up": false
+      },
+      {
+       "name": "bad name!"
+      },
+      "x"
+     ],
+     "ports": [
+      "lan1",
+      "lan2",
+      7,
+      "xxxxxxxxxxxxxxxxx"
+     ],
+     "prefix": 24,
+     "scannedAt": 1797599000,
+     "tunnels": [
+      {
+       "address": "10.0.0.2/24",
+       "devices": [
+        "192.168.10.20",
+        "x"
+       ],
+       "endpoint": "vpn.example.com:51820",
+       "internet": true,
+       "latestHandshake": 1797811190,
+       "name": "site",
+       "reach": "lan",
+       "rxBytes": 5,
+       "serverKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+       "txBytes": 6
+      },
+      {
+       "latestHandshake": 1,
+       "name": "Bad"
+      },
+      {
+       "latestHandshake": 1797810929,
+       "name": "old"
+      },
+      {
+       "latestHandshake": 1797811200,
+       "name": "set",
+       "up": false
+      }
+     ],
+     "usageEpoch": "e1.2_3-4"
+    }
+   },
+   "expect": [
+    {
+     "address": "192.168.10.1",
+     "addresses": [
+      "10.0.0.1/24",
+      "192.168.20.1/24"
+     ],
+     "configured": true,
+     "exposed": [
+      {
+       "dport": 80,
+       "enabled": true,
+       "ip": "192.168.10.20",
+       "port": 8080,
+       "proto": "tcp"
+      },
+      {
+       "dport": null,
+       "enabled": false,
+       "ip": null,
+       "port": null,
+       "proto": null
+      }
+     ],
+     "forwards": [
+      {
+       "dport": 22,
+       "expiresIn": 600,
+       "ip": "192.168.10.20",
+       "port": 40001
+      },
+      {
+       "dport": null,
+       "expiresIn": null,
+       "ip": "192.168.10.20",
+       "port": null
+      }
+     ],
+     "links": [
+      {
+       "carrierChanges": 3,
+       "duplex": "full",
+       "name": "lan1",
+       "speed": 1000,
+       "up": true
+      },
+      {
+       "carrierChanges": null,
+       "duplex": null,
+       "name": "lan2",
+       "speed": null,
+       "up": false
+      }
+     ],
+     "ports": [
+      "lan1",
+      "lan2"
+     ],
+     "prefix": 24,
+     "scannedAt": "2026-12-18T13:03:20+00:00",
+     "tunnels": [
+      {
+       "address": "10.0.0.2/24",
+       "devices": [
+        "192.168.10.20"
+       ],
+       "endpoint": "vpn.example.com:51820",
+       "internet": true,
+       "latestHandshake": 1797811190,
+       "name": "site",
+       "publicKey": null,
+       "reach": "lan",
+       "rxBytes": 5,
+       "serverKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+       "txBytes": 6,
+       "up": true
+      },
+      {
+       "address": null,
+       "devices": [],
+       "endpoint": null,
+       "internet": false,
+       "latestHandshake": 1797810929,
+       "name": "old",
+       "publicKey": null,
+       "reach": "none",
+       "rxBytes": null,
+       "serverKey": null,
+       "txBytes": null,
+       "up": false
+      },
+      {
+       "address": null,
+       "devices": [],
+       "endpoint": null,
+       "internet": false,
+       "latestHandshake": 1797811200,
+       "name": "set",
+       "publicKey": null,
+       "reach": "none",
+       "rxBytes": null,
+       "serverKey": null,
+       "txBytes": null,
+       "up": false
+      }
+     ],
+     "usageEpoch": "e1.2_3-4"
+    },
+    [
+     {
+      "first_seen": "2026-12-17T09:33:20+00:00",
+      "hostname": "plcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcplcp",
+      "ignored_at": "2026-12-18T10:33:20+00:00",
+      "ip": "192.168.10.20",
+      "last_seen": "2026-12-18T13:19:59.500000+00:00",
+      "learned": true,
+      "lease_expires": null,
+      "mac": "a8:61:0a:33:00:01",
+      "on_lan": false,
+      "online": true,
+      "policy": "internet",
+      "port": "lan1",
+      "reserved": "192.168.10.20",
+      "services": [
+       22,
+       80
+      ],
+      "traffic": {
+       "wan": {
+        "txBytes": 10
+       }
+      }
+     },
+     {
+      "first_seen": null,
+      "hostname": null,
+      "ignored_at": null,
+      "ip": null,
+      "last_seen": null,
+      "learned": false,
+      "lease_expires": null,
+      "mac": "a8:61:0a:33:00:02",
+      "on_lan": null,
+      "online": false,
+      "policy": null,
+      "port": null,
+      "reserved": null,
+      "services": null,
+      "traffic": {}
+     }
+    ]
+   ],
+   "fn": "lan"
+  },
+  {
+   "args": {
+    "at": 1797811200.0,
+    "report": {
+     "clients": [
+      {
+       "mac": "a8:61:0a:33:00:00"
+      },
+      {
+       "mac": "a8:61:0a:33:00:01"
+      },
+      {
+       "mac": "a8:61:0a:33:00:02"
+      }
+     ],
+     "configured": true,
+     "prefix": 33,
+     "usageEpoch": "bad epoch!"
+    }
+   },
+   "expect": [
+    {
+     "address": null,
+     "addresses": [],
+     "configured": true,
+     "exposed": [],
+     "forwards": [],
+     "links": [],
+     "ports": [],
+     "prefix": null,
+     "scannedAt": null,
+     "tunnels": [],
+     "usageEpoch": null
+    },
+    [
+     {
+      "first_seen": null,
+      "hostname": null,
+      "ignored_at": null,
+      "ip": null,
+      "last_seen": null,
+      "learned": false,
+      "lease_expires": null,
+      "mac": "a8:61:0a:33:00:00",
+      "on_lan": null,
+      "online": false,
+      "policy": null,
+      "port": null,
+      "reserved": null,
+      "services": null,
+      "traffic": {}
+     },
+     {
+      "first_seen": null,
+      "hostname": null,
+      "ignored_at": null,
+      "ip": null,
+      "last_seen": null,
+      "learned": false,
+      "lease_expires": null,
+      "mac": "a8:61:0a:33:00:01",
+      "on_lan": null,
+      "online": false,
+      "policy": null,
+      "port": null,
+      "reserved": null,
+      "services": null,
+      "traffic": {}
+     },
+     {
+      "first_seen": null,
+      "hostname": null,
+      "ignored_at": null,
+      "ip": null,
+      "last_seen": null,
+      "learned": false,
+      "lease_expires": null,
+      "mac": "a8:61:0a:33:00:02",
+      "on_lan": null,
+      "online": false,
+      "policy": null,
+      "port": null,
+      "reserved": null,
+      "services": null,
+      "traffic": {}
+     }
+    ]
+   ],
+   "fn": "lan"
+  }
+ ]
+}

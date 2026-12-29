@@ -31,6 +31,10 @@ def test_terminal_tokens():
         signer.sign_in('nope', 'pat')
     with pytest.raises(TokenError):
         signer.sign_in(EUI, '')
+    # A caller's stray type is a refusal it can answer, never a TypeError.
+    for gateway, subject in ((EUI, 5), (EUI, None), (None, 'pat'), (12, 'pat')):
+        with pytest.raises(TokenError):
+            signer.sign_in(gateway, subject)
 
 
 def test_bundles_say_they_are_bundles():

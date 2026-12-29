@@ -1,0 +1,59 @@
+{
+ "about": "Peer-set versions: order-independent, the same as every hub computes.",
+ "cases": [
+  {
+   "args": {
+    "peers": []
+   },
+   "expect": "4f53cda18c2baa0c",
+   "fn": "version"
+  },
+  {
+   "args": {
+    "peers": [
+     {
+      "address": "100.96.0.2",
+      "publicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    ]
+   },
+   "expect": "487c9ba5f31f6c08",
+   "fn": "version"
+  },
+  {
+   "args": {
+    "peers": [
+     {
+      "address": "100.96.0.3",
+      "publicKey": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBE="
+     },
+     {
+      "address": "100.96.0.2",
+      "publicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    ]
+   },
+   "expect": "28b8f2c69e7ebe95",
+   "fn": "version"
+  },
+  {
+   "args": {
+    "peers": [
+     {
+      "address": "100.96.0.2",
+      "publicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "reach": [
+       "192.168.1.0/24"
+      ]
+     },
+     {
+      "address": "100.96.0.2",
+      "publicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    ]
+   },
+   "expect": "8322a3fd2c6bea64",
+   "fn": "version"
+  }
+ ]
+}
