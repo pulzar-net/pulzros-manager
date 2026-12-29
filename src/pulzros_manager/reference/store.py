@@ -78,7 +78,8 @@ class SqliteStore:
         return Claim(claim_id=row['claim_id'], eui=row['eui'], commitment=row['commitment'],
                      adopted=row['adopted_at'] is not None, collected_at=row['collected_at'],
                      revoked=row['revoked_at'] is not None,
-                     current=bool(newest) and newest['claim_id'] == row['claim_id'], source=row['source'])
+                     current=bool(newest) and newest['claim_id'] == row['claim_id'], source=row['source'],
+                     expired=row['created_at'] <= time.time() - CLAIM_DAYS * 86400)
 
     def claim(self, claim_id: str) -> Claim | None:
         return self._claim(self.one('SELECT * FROM claims WHERE claim_id = ?', (claim_id,)))

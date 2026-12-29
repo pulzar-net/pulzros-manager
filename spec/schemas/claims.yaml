@@ -77,6 +77,11 @@ $defs:
         type: string
       mqtt: {$ref: '#/$defs/MqttLogin'}
       manager: {$ref: '#/$defs/ManagerSettings'}
+      labels:
+        description: >
+          Sent by adopt only: the labels the gateway is to hold, the code's
+          winning over the gateway's own.
+        $ref: '#/$defs/Labels'
 
   ManagerSettings:
     description: >
@@ -142,12 +147,34 @@ $defs:
       password: {type: [string, 'null']}
 
   AdoptByCode:
-    description: The older path, a gateway adopting itself with a single-use code.
+    description: A gateway spending a single-use code on the claim it registered, proved as every later call is.
+    allOf:
+      - $ref: '#/$defs/Proof'
+      - type: object
+        required: [code, eui]
+        properties:
+          code:
+            description: As a person read it, e.g. ABCD-EFGH-JKLM; case is ignored.
+            type: string
+            minLength: 1
+            maxLength: 64
+          eui: {$ref: common.yaml#/$defs/Eui}
+          name:
+            description: What to call the gateway, at most 64 characters kept.
+            type: string
+          labels: {$ref: '#/$defs/Labels'}
+
+  Labels:
+    description: >
+      A gateway's labels: up to 32, as a seed, an adoption code and the
+      gateway give them. Names are lower case.
     type: object
-    required: [code, eui]
-    properties:
-      code: {type: string}
-      eui: {$ref: common.yaml#/$defs/Eui}
+    maxProperties: 32
+    propertyNames: {pattern: '^[a-z0-9][a-z0-9._/-]{0,62}$'}
+    additionalProperties:
+      type: string
+      maxLength: 256
+      pattern: '^[^\u0000-\u001f\u007f]*$'
 
   Enroll:
     allOf:

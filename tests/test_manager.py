@@ -12,13 +12,21 @@ EUI = '9483c4fffe18a2b0'
 class Hooks:
     def __init__(self):
         self.reports = []
+        self.store = None
+        self.codes = {'GOOD-CODE-0001': {'site': 'Lot 4'}}
+        self.spent = {}
 
     def bundle(self, claim):
         return {'eui': claim.eui, 'org': 'Example', 'recoveryPublicKey': 'PEM',
                 'mqtt': {'host': 'mqtt.example.net', 'username': claim.eui, 'password': 'p' * 32}}
 
-    def adopt_by_code(self, code, eui, ip):
-        raise Refusal('That code is not valid.', 403)
+    def adopt_by_code(self, code, claim, name, labels, ip):
+        if code not in self.codes or self.spent.get(code, claim.claim_id) != claim.claim_id:
+            raise Refusal('That adoption code is not valid.', 403)
+        if code not in self.spent:
+            self.spent[code] = claim.claim_id
+            self.store.adopt(claim.claim_id, name)
+        return {**labels, **self.codes[code]}
 
     def report(self, claim, gateway, cleaned, raw, backhaul, ip):
         self.reports.append(cleaned)
@@ -35,7 +43,9 @@ class Hooks:
 def world(tmp_path):
     store = SqliteStore(str(tmp_path / 'm.db'))
     clock = [1797600000.0]
-    manager = Manager(store, Hooks(), clock=lambda: clock[0])
+    hooks = Hooks()
+    hooks.store = store
+    manager = Manager(store, hooks, clock=lambda: clock[0])
     return store, manager, clock
 
 
@@ -149,7 +159,8 @@ def test_gateway_calls_and_tunnel(world):
     assert manager.handle('wireguard/enroll', proof | {'publicKey': 'x'})[0] == 400
     key = 'xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg='
     assert manager.handle('wireguard/enroll', proof | {'publicKey': key}) == (200, {'address': '10.99.0.2/32'})
-    assert manager.handle('adopt', {'code': 'ABC', 'eui': EUI}) == (403, {'error': 'That code is not valid.'})
+    from pulzros_manager.manager import NO_CLAIM_FOR_CODE
+    assert manager.handle('adopt', {'code': 'ABC', 'eui': EUI}) == (400, {'error': NO_CLAIM_FOR_CODE})
     assert manager.handle('nothing', {})[0] == 404
 
 
@@ -161,3 +172,50 @@ def test_hello(world):
     assert manager.handle('claim/hello', {'eui': EUI, 'nonce': nonce, 'sig': sig}) == \
         (200, {'verified': True, 'claimId': cid, 'state': 'pending'})
     assert manager.handle('claim/hello', {'eui': EUI, 'nonce': nonce, 'sig': '0' * 64})[0] == 403
+
+
+def test_adoption_by_code(world, monkeypatch):
+    """A code adopts the gateway's own claim, as a scan does; the answer is
+    the poll's bundle and the labels, the code's winning."""
+    store, manager, clock = world
+    monkeypatch.setattr('time.time', lambda: clock[0])
+    cid, secret = register(manager)
+    ask = {'code': 'good-code-0001', 'eui': EUI, 'claimId': cid, 'secret': secret, 'name': 'Bench',
+           'labels': {'site': 'mine', 'row': '3'}}
+    # Every way of not being this gateway's claim is one refusal, and spends nothing.
+    assert manager.handle('adopt', ask | {'secret': 'wrong'}) == (404, {'error': claims.NO_SUCH_CLAIM})
+    assert manager.handle('adopt', ask | {'eui': '0' * 16}) == (404, {'error': claims.NO_SUCH_CLAIM})
+    assert manager.handle('adopt', ask | {'labels': {'Bad': 'x'}}) == (400, {'error': "'Bad' is not a label name."})
+    assert manager.handle('adopt', ask | {'code': ''})[0] == 400
+    assert manager.handle('adopt', ask | {'code': 'NOPE'}) == (403, {'error': 'That adoption code is not valid.'})
+    status, bundle = manager.handle('adopt', ask)
+    assert status == 200 and bundle['state'] == 'adopted' and bundle['mqtt']['username'] == EUI
+    assert bundle['labels'] == {'site': 'Lot 4', 'row': '3'}
+    assert store.claim(cid).adopted
+    # The same request again, for an answer lost on a bad link.
+    assert manager.handle('adopt', ask)[0] == 200
+    # Another gateway cannot spend it.
+    other, other_secret = register(manager, 'a' * 16)
+    assert manager.handle('adopt', ask | {'eui': 'a' * 16, 'claimId': other, 'secret': other_secret}) == \
+        (403, {'error': 'That adoption code is not valid.'})
+    # Past the retry window the secret no longer buys a broker password.
+    clock[0] += 3600
+    assert manager.handle('adopt', ask)[0] == 409
+
+
+def test_an_expired_claim_spends_no_code(world, monkeypatch):
+    store, manager, clock = world
+    monkeypatch.setattr('time.time', lambda: clock[0])
+    cid, secret = register(manager)
+    clock[0] += 91 * 86400
+    ask = {'code': 'GOOD-CODE-0001', 'eui': EUI, 'claimId': cid, 'secret': secret}
+    assert manager.handle('adopt', ask) == (404, {'error': claims.NO_SUCH_CLAIM})
+    assert 'GOOD-CODE-0001' not in manager.hooks.spent
+
+
+def test_labels():
+    assert claims.labels(None) == {}
+    assert claims.labels({'site': 'Lot 4'}) == {'site': 'Lot 4'}
+    for bad in ([], {'a': 1}, {'a': 'x\ny'}, {f'k{i}': 'v' for i in range(33)}, {'a': {1, 2}}):
+        with pytest.raises(ValueError):
+            claims.labels(bad)

@@ -15,6 +15,7 @@ use std::sync::LazyLock;
 
 use hmac::{Hmac, Mac};
 use regex::Regex;
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::values::EUI;
@@ -38,6 +39,11 @@ pub static CLAIM_ID: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^[0-9A-HJ-NP-TV-Z]{4}-[0-9A-HJ-NP-TV-Z]{4}-[0-9A-HJ-NP-TV-Z]{4}$").unwrap()
 });
 pub static COMMITMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{64}$").unwrap());
+/// A gateway label's name, as a seed, an adoption code and a gateway give it.
+pub static LABEL_KEY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z0-9][a-z0-9._/-]{0,62}$").unwrap());
+/// At most this many labels on a gateway.
+pub const MAX_LABELS: usize = 32;
 pub static PREFIX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{24}$").unwrap());
 static NONCE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([0-9]{1,12})\.[A-Za-z0-9._-]{1,51}$").unwrap());
@@ -139,6 +145,30 @@ pub fn state(adopted: bool, collected: bool) -> &'static str {
     } else {
         "pending"
     }
+}
+
+/// A gateway's labels as given, checked: up to 32, each named by
+/// `LABEL_KEY`, each text of up to 256 characters with no control
+/// characters. Null is none. The error says why not.
+pub fn labels(value: &Value) -> Result<Map<String, Value>, String> {
+    let map = match value {
+        Value::Null => return Ok(Map::new()),
+        Value::Object(map) if map.len() <= MAX_LABELS => map,
+        _ => return Err(format!("labels is an object of up to {MAX_LABELS} labels.")),
+    };
+    for (key, text) in map {
+        if !LABEL_KEY.is_match(key) {
+            let shown: String = key.chars().take(64).collect();
+            return Err(format!("'{shown}' is not a label name."));
+        }
+        let text_ok = text.as_str().is_some_and(|t| {
+            t.chars().count() <= 256 && !t.chars().any(|c| (c as u32) < 32 || c as u32 == 127)
+        });
+        if !text_ok {
+            return Err(format!("The label {key} is text of up to 256 characters."));
+        }
+    }
+    Ok(map.clone())
 }
 
 /// Whether a collected claim's retry window has passed.
@@ -284,6 +314,29 @@ pub fn verify_hello(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn labels_as_a_seed_gives_them() {
+        use serde_json::json;
+        assert_eq!(labels(&Value::Null).unwrap(), Map::new());
+        let ok = json!({"site": "Lot 4", "fleet/zone": "north-2", "a.b_c-d": ""});
+        assert_eq!(Value::Object(labels(&ok).unwrap()), ok);
+        assert_eq!(
+            labels(&json!([])).unwrap_err(),
+            "labels is an object of up to 32 labels."
+        );
+        let many: Map<String, Value> = (0..33).map(|i| (format!("k{i}"), json!("v"))).collect();
+        assert!(labels(&Value::Object(many)).is_err());
+        assert_eq!(
+            labels(&json!({"Site": "x"})).unwrap_err(),
+            "'Site' is not a label name."
+        );
+        assert!(labels(&json!({"-a": "x"})).is_err());
+        assert!(labels(&json!({"a": 5})).is_err());
+        assert!(labels(&json!({"a": "line\nbreak"})).is_err());
+        assert!(labels(&json!({"a": "x".repeat(257)})).is_err());
+        assert!(labels(&json!({"a": "é".repeat(256)})).is_ok());
+    }
 
     #[test]
     fn claim_ids() {

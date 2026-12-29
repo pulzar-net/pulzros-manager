@@ -1,0 +1,8 @@
+{
+  "code": "ABCD-EFGH-JKLM",
+  "eui": "9483c4fffe18a2b0",
+  "claimId": "7K3M-Q9TD-2XPV",
+  "secret": "4f1c0a9e2b7d8e3f5a6c1b0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f",
+  "name": "Lot 4 north",
+  "labels": {"site": "lot-4", "fleet/zone": "north"}
+}

@@ -17,6 +17,7 @@ EXAMPLES = {
     'register.json': 'claims.yaml#/$defs/Register',
     'bundle.json': 'claims.yaml#/$defs/Bundle',
     'bundle-manager.json': 'claims.yaml#/$defs/Bundle',
+    'adopt.json': 'claims.yaml#/$defs/AdoptByCode',
     'report.json': 'facts.yaml#/$defs/Report',
     'report-answer.json': 'facts.yaml#/$defs/Answer',
     'request.json': 'channel.yaml#/$defs/Request',

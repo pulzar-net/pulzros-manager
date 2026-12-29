@@ -94,7 +94,8 @@ class ReferenceHooks:
                 'mqtt': {'host': self.broker.host, 'topicPrefix': self.broker.topic_prefix,
                          'username': claim.eui, 'password': self.broker.login(claim.eui)}}
 
-    def adopt_by_code(self, code: str, eui: str, client_ip: str | None) -> dict:
+    def adopt_by_code(self, code: str, claim: Claim, name: str | None, labels: dict,
+                      client_ip: str | None) -> dict:
         raise Refusal('This manager adopts gateways by their claim, not by code.', 404)
 
     def report(self, claim: Claim, gateway: dict, cleaned: dict, raw: dict, backhaul: str | None,
