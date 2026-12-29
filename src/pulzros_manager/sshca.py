@@ -97,7 +97,9 @@ class CA:
         Whether this person may run this action on this gateway is the
         caller's to decide first. What is enforced here is the shape of what
         is signed: one gateway, a purpose from a fixed list, at most five
-        minutes.
+        minutes. Every purpose is accepted from the request, so a caller that
+        passes a requester's `purpose` through decides first who may ask for
+        `port-forward`.
         """
         try:
             issued = self._key.certify(json.dumps(request if isinstance(request, dict) else {}, default=str),

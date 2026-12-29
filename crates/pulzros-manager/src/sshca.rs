@@ -45,8 +45,8 @@ pub const KEY_ID_PREFIX: &str = "pulzr-net";
 /// The command a `tui` certificate forces unless the caller names its own.
 pub const TUI_COMMAND: &str = "exec /usr/sbin/pulzr-tui --remote";
 /// What a `port-forward` certificate forces on any session channel: a shell
-/// or command asked for with it ends at once, and its forwards are all it
-/// can carry.
+/// or command asked for with it ends at once. Forwards are not session
+/// channels, so this does not limit them; see [`Purpose::PortForward`].
 pub const FORWARD_COMMAND: &str = "exit 1";
 
 static GATEWAY_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{16}$").unwrap());
@@ -58,8 +58,10 @@ static GATEWAY_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{16}
 static REQUESTER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_.@+%~=/-]{1,200}$").unwrap());
 
-/// What a certificate is for, and so what it permits.
+/// What a certificate is for, and so what it permits. Non-exhaustive: a
+/// later release may add a purpose without breaking a `match`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Purpose {
     /// Status and restart: a command, no terminal, nothing forwarded.
     Command,
@@ -71,8 +73,19 @@ pub enum Purpose {
     Ssh,
     /// The SSH front door when the client asked for a terminal.
     SshPty,
-    /// TCP forwards and nothing else: a SOCKS proxy or a tunnel to a host
-    /// on the gateway's LAN. No terminal, and any command is forced to end.
+    /// Forwards, for a SOCKS proxy or a tunnel to a host on the gateway's
+    /// LAN. No terminal, and any command is forced to end.
+    ///
+    /// OpenSSH's `permit-port-forwarding` grants TCP and unix-socket
+    /// forwards, both directions, and a certificate cannot separate them.
+    /// On a gateway whose sshd allows socket forwards (the default) this is
+    /// worth as much as root: a socket forward reaches every local socket
+    /// as the signed-in user, ubus or a service manager's among them. The
+    /// limit holds only where the gateway sets `AllowStreamLocalForwarding
+    /// no`; `AllowTcpForwarding local` also refuses remote forwards. TCP
+    /// forwards reach the gateway's own loopback services as well as its
+    /// LAN. Until a gateway runs those settings, treat a holder as root
+    /// there, for one gateway, five minutes, from one source address.
     PortForward,
 }
 
@@ -103,11 +116,8 @@ impl Purpose {
 
     /// The certificate extensions: a PTY, port forwarding for
     /// `port-forward` alone, or nothing. No agent or X11 forwarding, no user
-    /// rc, ever.
-    ///
-    /// `permit-port-forwarding` covers remote forwards too, which sshd binds
-    /// to the gateway's loopback unless `GatewayPorts` says otherwise; a
-    /// gateway that wants none sets `PermitListen none`.
+    /// rc, ever. What port forwarding admits is the gateway's sshd's to
+    /// limit; see [`Purpose::PortForward`].
     pub fn extensions(self) -> &'static [(&'static str, &'static str)] {
         match self {
             Purpose::Terminal | Purpose::Tui | Purpose::SshPty => &[("permit-pty", "")],
@@ -258,7 +268,9 @@ impl Ca {
     /// caller's to decide first. What is enforced here is the shape of what
     /// is signed: one gateway, a purpose from a fixed list, at most five
     /// minutes, so a bug upstream cannot get a certificate for the fleet, or
-    /// one that lasts.
+    /// one that lasts. Every purpose is accepted from the request, so a
+    /// caller that passes a requester's `purpose` through decides first who
+    /// may ask for `port-forward`.
     pub fn certify(&self, request: &Value, now: u64, policy: &Policy) -> Result<Issued, CaError> {
         let field = |name: &str| request.get(name).filter(|v| !v.is_null());
         let gateway_id = py_str(field("gatewayId")).to_lowercase();
