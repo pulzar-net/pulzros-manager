@@ -638,13 +638,16 @@ fn manager_collect(
     Ok((status, dump(&answer)))
 }
 
+/// (claim, None), or (None, (status, answer JSON)).
+type Proved<'py> = (Option<Bound<'py, PyAny>>, Option<(u16, String)>);
+
 /// A Python `Manager`'s proved(body): (claim, None) or (None, (status, answer JSON)).
 #[pyfunction]
 fn manager_proved<'py>(
     py: Python<'py>,
     manager: &Bound<'py, PyAny>,
     body_json: &str,
-) -> PyResult<(Option<Bound<'py, PyAny>>, Option<(u16, String)>)> {
+) -> PyResult<Proved<'py>> {
     let body = parse(body_json)?;
     let empty = Map::new();
     let body = body.as_object().unwrap_or(&empty);
