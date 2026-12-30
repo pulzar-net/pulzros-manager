@@ -44,6 +44,10 @@ pub const BACKDATE: u64 = 60;
 pub const KEY_ID_PREFIX: &str = "pulzr-net";
 /// The command a `tui` certificate forces unless the caller names its own.
 pub const TUI_COMMAND: &str = "exec /usr/sbin/pulzr-tui --remote";
+/// What a `port-forward` certificate forces on any session channel: a shell
+/// or command asked for with it ends at once. Forwards are not session
+/// channels, so this does not limit them; see [`Purpose::PortForward`].
+pub const FORWARD_COMMAND: &str = "exit 1";
 
 static GATEWAY_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{16}$").unwrap());
 // Who asked, as it lands in the key ID and so in the gateway's auth log. No
@@ -54,8 +58,10 @@ static GATEWAY_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{16}
 static REQUESTER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_.@+%~=/-]{1,200}$").unwrap());
 
-/// What a certificate is for, and so what it permits.
+/// What a certificate is for, and so what it permits. Non-exhaustive: a
+/// later release may add a purpose without breaking a `match`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Purpose {
     /// Status and restart: a command, no terminal, nothing forwarded.
     Command,
@@ -67,11 +73,27 @@ pub enum Purpose {
     Ssh,
     /// The SSH front door when the client asked for a terminal.
     SshPty,
+    /// Forwards, for a SOCKS proxy or a tunnel to a host on the gateway's
+    /// LAN. No terminal, and any command is forced to end.
+    ///
+    /// OpenSSH's `permit-port-forwarding` grants TCP and unix-socket
+    /// forwards, both directions, and a certificate cannot separate them.
+    /// On a gateway whose sshd allows socket forwards (the default) this is
+    /// worth as much as root: a socket forward reaches every local socket
+    /// as the signed-in user, ubus or a service manager's among them. The
+    /// limit holds only where the gateway sets `AllowStreamLocalForwarding
+    /// no`; `AllowTcpForwarding local` also refuses remote forwards. TCP
+    /// forwards reach the gateway's own loopback services as well as its
+    /// LAN. Until a gateway runs those settings, treat a holder as root
+    /// there, for one gateway and five minutes, from the request's
+    /// `sourceAddress` networks: `certify` refuses this purpose without one.
+    PortForward,
 }
 
 impl Purpose {
-    pub const ALL: [Purpose; 5] = [
+    pub const ALL: [Purpose; 6] = [
         Purpose::Command,
+        Purpose::PortForward,
         Purpose::Ssh,
         Purpose::SshPty,
         Purpose::Terminal,
@@ -85,6 +107,7 @@ impl Purpose {
             Purpose::Tui => "tui",
             Purpose::Ssh => "ssh",
             Purpose::SshPty => "ssh-pty",
+            Purpose::PortForward => "port-forward",
         }
     }
 
@@ -92,11 +115,14 @@ impl Purpose {
         Self::ALL.into_iter().find(|p| p.as_str() == s)
     }
 
-    /// The certificate extensions: a PTY or nothing. No forwarding of any
-    /// kind, no agent, no user rc, ever.
+    /// The certificate extensions: a PTY, port forwarding for
+    /// `port-forward` alone, or nothing. No agent or X11 forwarding, no user
+    /// rc, ever. What port forwarding admits is the gateway's sshd's to
+    /// limit; see [`Purpose::PortForward`].
     pub fn extensions(self) -> &'static [(&'static str, &'static str)] {
         match self {
             Purpose::Terminal | Purpose::Tui | Purpose::SshPty => &[("permit-pty", "")],
+            Purpose::PortForward => &[("permit-port-forwarding", "")],
             Purpose::Command | Purpose::Ssh => &[],
         }
     }
@@ -243,7 +269,9 @@ impl Ca {
     /// caller's to decide first. What is enforced here is the shape of what
     /// is signed: one gateway, a purpose from a fixed list, at most five
     /// minutes, so a bug upstream cannot get a certificate for the fleet, or
-    /// one that lasts.
+    /// one that lasts. Every purpose is accepted from the request, so a
+    /// caller that passes a requester's `purpose` through decides first who
+    /// may ask for `port-forward`, which also needs a `sourceAddress`.
     pub fn certify(&self, request: &Value, now: u64, policy: &Policy) -> Result<Issued, CaError> {
         let field = |name: &str| request.get(name).filter(|v| !v.is_null());
         let gateway_id = py_str(field("gatewayId")).to_lowercase();
@@ -275,6 +303,11 @@ impl Ca {
         let ttl = ttl_seconds(field("ttlSeconds"))?;
         let user_public = ed25519_public(&py_str(field("publicKey")))?;
         let source = source_address(field("sourceAddress"))?;
+        if purpose == Purpose::PortForward && source.is_none() {
+            return Err(CaError::refused(
+                "port-forward needs a sourceAddress: the networks it may be used from.",
+            ));
+        }
 
         let serial = random_serial();
         // sshd writes the key id into its auth log, so the gateway's own
@@ -285,8 +318,10 @@ impl Ca {
             purpose.as_str()
         );
         let mut critical: Vec<(&str, &str)> = Vec::new();
-        if purpose == Purpose::Tui {
-            critical.push(("force-command", policy.tui_command.as_str()));
+        match purpose {
+            Purpose::Tui => critical.push(("force-command", policy.tui_command.as_str())),
+            Purpose::PortForward => critical.push(("force-command", FORWARD_COMMAND)),
+            _ => {}
         }
         if let Some(s) = source.as_deref() {
             critical.push(("source-address", s));
@@ -481,6 +516,47 @@ mod tests {
     }
 
     #[test]
+    fn port_forward_permits_forwarding_and_no_session() {
+        let ca = Ca::from_seed(&[7; 32]);
+        let issued = ca
+            .certify(
+                &json!({"gatewayId": "ac1f09fffe0a1b2c", "purpose": "port-forward", "requester": "sub-123",
+                        "publicKey": user_line(9), "sourceAddress": "100.96.0.1"}),
+                1_000_000,
+                &Policy::default(),
+            )
+            .unwrap();
+        assert!(
+            issued
+                .key_id
+                .starts_with("pulzr-net:ac1f09fffe0a1b2c:port-forward:sub-123:")
+        );
+        let cert = ssh_key::Certificate::from_openssh(&issued.certificate).unwrap();
+        let extensions: Vec<&String> = cert.extensions().keys().collect();
+        assert_eq!(extensions, ["permit-port-forwarding"]);
+        assert_eq!(
+            cert.critical_options()
+                .get("force-command")
+                .map(String::as_str),
+            Some(FORWARD_COMMAND)
+        );
+        assert_eq!(
+            cert.critical_options()
+                .get("source-address")
+                .map(String::as_str),
+            Some("100.96.0.1/32")
+        );
+        // No other purpose permits forwarding.
+        for purpose in Purpose::ALL {
+            let forwards = purpose
+                .extensions()
+                .iter()
+                .any(|(name, _)| *name == "permit-port-forwarding");
+            assert_eq!(forwards, purpose == Purpose::PortForward, "{purpose:?}");
+        }
+    }
+
+    #[test]
     fn refusals() {
         let ca = Ca::from_seed(&[7; 32]);
         for bad in [
@@ -490,6 +566,9 @@ mod tests {
             json!({"requester": "sub\u{1b}[2J"}),
             json!({"publicKey": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ"}),
             json!({"sourceAddress": "not-an-address"}),
+            // A port-forward certificate is never usable from anywhere.
+            json!({"purpose": "port-forward"}),
+            json!({"purpose": "port-forward", "sourceAddress": ""}),
         ] {
             let mut req = json!({"gatewayId": "ac1f09fffe0a1b2c", "purpose": "command", "requester": "s",
                                  "publicKey": user_line(9)});

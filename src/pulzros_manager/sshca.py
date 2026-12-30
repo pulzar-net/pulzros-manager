@@ -33,7 +33,9 @@ BACKDATE = _core.SSHCA_BACKDATE
 # What a `tui` certificate forces unless a deployment names its own command.
 TUI_COMMAND = _core.SSHCA_TUI_COMMAND
 KEY_ID_PREFIX = _core.SSHCA_KEY_ID_PREFIX
-PURPOSES = ('command', 'ssh', 'ssh-pty', 'terminal', 'tui')
+# What a `port-forward` certificate forces on any session channel.
+FORWARD_COMMAND = _core.SSHCA_FORWARD_COMMAND
+PURPOSES = ('command', 'port-forward', 'ssh', 'ssh-pty', 'terminal', 'tui')
 
 
 class CAError(ValueError):
@@ -95,7 +97,9 @@ class CA:
         Whether this person may run this action on this gateway is the
         caller's to decide first. What is enforced here is the shape of what
         is signed: one gateway, a purpose from a fixed list, at most five
-        minutes.
+        minutes. Every purpose is accepted from the request, so a caller that
+        passes a requester's `purpose` through decides first who may ask for
+        `port-forward`, which also needs a `sourceAddress`.
         """
         try:
             issued = self._key.certify(json.dumps(request if isinstance(request, dict) else {}, default=str),
