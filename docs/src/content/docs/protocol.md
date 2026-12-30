@@ -22,8 +22,9 @@ ten-minute retry window.
 
 A gateway that never reached its manager shows an offline QR,
 `<manager>/adopt#o1.<claim>.<eui>.<commitment[:24]>.<board>`, from which the
-manager makes the claim. The gateway's first poll proves the 24 digits and
-supplies the rest.
+manager makes the claim. When the gateway is first online it registers that
+claim with its whole commitment, which the manager compares by the 24 digits.
+Its first proof, a poll or, after an offline bundle, a report, completes it.
 
 **An adopted gateway** calls with the same proof. It reports facts about
 itself every six hours and after any change worth saying, enrols its

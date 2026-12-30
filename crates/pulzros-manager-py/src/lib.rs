@@ -107,6 +107,11 @@ fn claims_scan_commitment(prefix: &str) -> String {
 }
 
 #[pyfunction]
+fn claims_same_commitment(stored: &str, presented: &str) -> bool {
+    claims::same_commitment(stored, presented)
+}
+
+#[pyfunction]
 #[pyo3(signature = (secret, stored, allow_prefix=false))]
 fn claims_prove(secret: Option<&str>, stored: &str, allow_prefix: bool) -> (bool, Option<String>) {
     let p = claims::prove(secret, stored, allow_prefix);
@@ -1282,17 +1287,18 @@ mod _core {
         InvalidSignature, Refused, SigningKey, SshCa, VerifyingKey, X509Ca, claims_claim_id,
         claims_collect_expired, claims_commitment, claims_eui, claims_from_scan,
         claims_hello_message, claims_labels, claims_new_claim, claims_offline_qr, claims_parse_qr,
-        claims_prove, claims_qr, claims_scan_commitment, claims_sign_hello, claims_state,
-        claims_verify_hello, console_api_path, console_ca_console_name, console_redacted,
-        console_reply_json, console_request_body, console_request_headers, console_session_headers,
-        console_sign_in_body, console_sign_in_outcome, facts_call, lan_announces, lan_iso_time,
-        lan_lan, manager_collect, manager_handle, manager_proved, manager_scanned, mgmt_answer_for,
-        mgmt_gateway, mgmt_is_op, mgmt_outcome, mgmt_parse_push, mgmt_parse_state, mgmt_request,
-        oui_files_needed, oui_hex, oui_join, ssh_keys_blob_of, ssh_keys_fingerprint,
-        ssh_keys_parse, ssh_keys_verify_userauth, sshca_ed25519_public, sshca_source_address,
-        tokens_verify, wireguard_check_reachable, wireguard_hub_address, wireguard_next_free,
-        wireguard_online, wireguard_parse_dump, wireguard_peer_config, wireguard_peer_set,
-        wireguard_status_for, wireguard_tunnel, wireguard_valid_public_key, wireguard_version,
+        claims_prove, claims_qr, claims_same_commitment, claims_scan_commitment, claims_sign_hello,
+        claims_state, claims_verify_hello, console_api_path, console_ca_console_name,
+        console_redacted, console_reply_json, console_request_body, console_request_headers,
+        console_session_headers, console_sign_in_body, console_sign_in_outcome, facts_call,
+        lan_announces, lan_iso_time, lan_lan, manager_collect, manager_handle, manager_proved,
+        manager_scanned, mgmt_answer_for, mgmt_gateway, mgmt_is_op, mgmt_outcome, mgmt_parse_push,
+        mgmt_parse_state, mgmt_request, oui_files_needed, oui_hex, oui_join, ssh_keys_blob_of,
+        ssh_keys_fingerprint, ssh_keys_parse, ssh_keys_verify_userauth, sshca_ed25519_public,
+        sshca_source_address, tokens_verify, wireguard_check_reachable, wireguard_hub_address,
+        wireguard_next_free, wireguard_online, wireguard_parse_dump, wireguard_peer_config,
+        wireguard_peer_set, wireguard_status_for, wireguard_tunnel, wireguard_valid_public_key,
+        wireguard_version,
     };
 
     use pyo3::prelude::*;
