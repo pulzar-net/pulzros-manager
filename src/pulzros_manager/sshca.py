@@ -99,7 +99,7 @@ class CA:
         is signed: one gateway, a purpose from a fixed list, at most five
         minutes. Every purpose is accepted from the request, so a caller that
         passes a requester's `purpose` through decides first who may ask for
-        `port-forward`.
+        `port-forward`, which also needs a `sourceAddress`.
         """
         try:
             issued = self._key.certify(json.dumps(request if isinstance(request, dict) else {}, default=str),

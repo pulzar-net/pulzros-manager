@@ -85,7 +85,8 @@ pub enum Purpose {
     /// no`; `AllowTcpForwarding local` also refuses remote forwards. TCP
     /// forwards reach the gateway's own loopback services as well as its
     /// LAN. Until a gateway runs those settings, treat a holder as root
-    /// there, for one gateway, five minutes, from one source address.
+    /// there, for one gateway and five minutes, from the request's
+    /// `sourceAddress` networks: `certify` refuses this purpose without one.
     PortForward,
 }
 
@@ -270,7 +271,7 @@ impl Ca {
     /// minutes, so a bug upstream cannot get a certificate for the fleet, or
     /// one that lasts. Every purpose is accepted from the request, so a
     /// caller that passes a requester's `purpose` through decides first who
-    /// may ask for `port-forward`.
+    /// may ask for `port-forward`, which also needs a `sourceAddress`.
     pub fn certify(&self, request: &Value, now: u64, policy: &Policy) -> Result<Issued, CaError> {
         let field = |name: &str| request.get(name).filter(|v| !v.is_null());
         let gateway_id = py_str(field("gatewayId")).to_lowercase();
@@ -302,6 +303,11 @@ impl Ca {
         let ttl = ttl_seconds(field("ttlSeconds"))?;
         let user_public = ed25519_public(&py_str(field("publicKey")))?;
         let source = source_address(field("sourceAddress"))?;
+        if purpose == Purpose::PortForward && source.is_none() {
+            return Err(CaError::refused(
+                "port-forward needs a sourceAddress: the networks it may be used from.",
+            ));
+        }
 
         let serial = random_serial();
         // sshd writes the key id into its auth log, so the gateway's own
@@ -560,6 +566,9 @@ mod tests {
             json!({"requester": "sub\u{1b}[2J"}),
             json!({"publicKey": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ"}),
             json!({"sourceAddress": "not-an-address"}),
+            // A port-forward certificate is never usable from anywhere.
+            json!({"purpose": "port-forward"}),
+            json!({"purpose": "port-forward", "sourceAddress": ""}),
         ] {
             let mut req = json!({"gatewayId": "ac1f09fffe0a1b2c", "purpose": "command", "requester": "s",
                                  "publicKey": user_line(9)});

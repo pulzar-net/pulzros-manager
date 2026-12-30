@@ -164,6 +164,9 @@ def test_port_forward(ca, user, tmp_path):
     {'requester': 'x' * 201},
     {'publicKey': 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ'},
     {'sourceAddress': 'not-an-address'},
+    # A port-forward certificate is never usable from anywhere.
+    {'purpose': 'port-forward'},
+    {'purpose': 'port-forward', 'sourceAddress': ''},
 ])
 def test_refusals(ca, user, bad):
     with pytest.raises(sshca.CAError) as refused:
