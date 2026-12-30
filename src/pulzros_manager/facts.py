@@ -29,7 +29,9 @@ from . import _core
 
 # Facts kept as they come, after a type check: a word, a flag, a port.
 WORDS = ('board', 'serial', 'osVersion', 'modemModel', 'tunnelState', 'tunnelVia', 'wifiUplink',
-         'sshHostKey', 'concentrator', 'region')
+         'concentrator', 'region')
+# The longest `sshHostKey` kept; a longer one is None, since a clipped key is a wrong key.
+MAX_HOST_KEY = 4096
 FLAGS = ('modemPresent', 'wiredUsable', 'sshCa')
 PORTS = ('consolePort', 'sshPort', 'tunnelConsolePort')
 
