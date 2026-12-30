@@ -1,6 +1,6 @@
 {
   "name": "@pulzr/pulzros-manager",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "The PulzrOS management protocol's documents as TypeScript types, generated from its spec.",
   "license": "MIT",
   "type": "module",
