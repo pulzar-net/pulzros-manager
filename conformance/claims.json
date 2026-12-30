@@ -533,6 +533,231 @@
    },
    "expect": null,
    "fn": "verify_hello"
+  },
+  {
+   "args": {
+    "serial": "C867F36B"
+   },
+   "expect": "c867f36b",
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": " ac1f092636ed\n"
+   },
+   "expect": "ac1f092636ed",
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": "SF1200-2611-0042"
+   },
+   "expect": "sf1200-2611-0042",
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": "10000000abcdef12"
+   },
+   "expect": "10000000abcdef12",
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": "525400120001"
+   },
+   "expect": null,
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": "01005e000001"
+   },
+   "expect": null,
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": "000c43e17620"
+   },
+   "expect": null,
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": "000000000000"
+   },
+   "expect": null,
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": "ffffffff"
+   },
+   "expect": null,
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": "ab12"
+   },
+   "expect": null,
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": ""
+   },
+   "expect": null,
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": "x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1"
+   },
+   "expect": "x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1",
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": "x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1x1y"
+   },
+   "expect": null,
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": null
+   },
+   "expect": null,
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "serial": 7
+   },
+   "expect": null,
+   "fn": "hardware_key"
+  },
+  {
+   "args": {
+    "again": false,
+    "expiresAt": 1797600000,
+    "maxUses": 1,
+    "now": 1797599999,
+    "revoked": false,
+    "uses": 0
+   },
+   "expect": true,
+   "fn": "may_spend"
+  },
+  {
+   "args": {
+    "again": false,
+    "expiresAt": 1797600000,
+    "maxUses": 1,
+    "now": 1797599999,
+    "revoked": false,
+    "uses": 1
+   },
+   "expect": false,
+   "fn": "may_spend"
+  },
+  {
+   "args": {
+    "again": true,
+    "expiresAt": 1797600000,
+    "maxUses": 1,
+    "now": 1797599999,
+    "revoked": false,
+    "uses": 1
+   },
+   "expect": false,
+   "fn": "may_spend"
+  },
+  {
+   "args": {
+    "again": false,
+    "expiresAt": 1797600000,
+    "maxUses": 50,
+    "now": 1797599999,
+    "revoked": false,
+    "uses": 49
+   },
+   "expect": true,
+   "fn": "may_spend"
+  },
+  {
+   "args": {
+    "again": false,
+    "expiresAt": 1797600000,
+    "maxUses": 50,
+    "now": 1797599999,
+    "revoked": false,
+    "uses": 50
+   },
+   "expect": false,
+   "fn": "may_spend"
+  },
+  {
+   "args": {
+    "again": true,
+    "expiresAt": 1797600000,
+    "maxUses": 50,
+    "now": 1797599999,
+    "revoked": false,
+    "uses": 50
+   },
+   "expect": true,
+   "fn": "may_spend"
+  },
+  {
+   "args": {
+    "again": false,
+    "expiresAt": 1797600000,
+    "maxUses": 50,
+    "now": 1797600000,
+    "revoked": false,
+    "uses": 0
+   },
+   "expect": false,
+   "fn": "may_spend"
+  },
+  {
+   "args": {
+    "again": true,
+    "expiresAt": 1797600000,
+    "maxUses": 50,
+    "now": 1797600000,
+    "revoked": false,
+    "uses": 3
+   },
+   "expect": false,
+   "fn": "may_spend"
+  },
+  {
+   "args": {
+    "again": false,
+    "expiresAt": 1797600000,
+    "maxUses": 50,
+    "now": 1797599999,
+    "revoked": true,
+    "uses": 3
+   },
+   "expect": false,
+   "fn": "may_spend"
+  },
+  {
+   "args": {
+    "again": true,
+    "expiresAt": 1797600000,
+    "maxUses": 50,
+    "now": 1797599999,
+    "revoked": true,
+    "uses": 3
+   },
+   "expect": false,
+   "fn": "may_spend"
   }
  ]
 }

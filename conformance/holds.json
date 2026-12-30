@@ -1,0 +1,144 @@
+{
+ "about": "What a manager asks to hold hardware, and what the answers mean (spec/holds.yaml).",
+ "cases": [
+  {
+   "args": {
+    "serial": "AC1F092636ED"
+   },
+   "expect": "/holds/ac1f092636ed",
+   "fn": "path"
+  },
+  {
+   "args": {
+    "serial": "SF1200 2611/0042"
+   },
+   "expect": "/holds/sf1200%202611%2F0042",
+   "fn": "path"
+  },
+  {
+   "args": {
+    "serial": "sér-ial1"
+   },
+   "expect": "/holds/s%C3%A9r-ial1",
+   "fn": "path"
+  },
+  {
+   "args": {
+    "serial": "a.b_c-1~"
+   },
+   "expect": "/holds/a.b_c-1~",
+   "fn": "path"
+  },
+  {
+   "args": {
+    "serial": "525400120001"
+   },
+   "expect": null,
+   "fn": "path"
+  },
+  {
+   "args": {
+    "serial": ""
+   },
+   "expect": null,
+   "fn": "path"
+  },
+  {
+   "args": {
+    "status": 200,
+    "body": "{\"serial\":\"x\",\"held\":true}"
+   },
+   "expect": {
+    "held": true
+   },
+   "fn": "outcome"
+  },
+  {
+   "args": {
+    "status": 200,
+    "body": "{\"serial\":\"x\",\"held\":false}"
+   },
+   "expect": {
+    "held": false
+   },
+   "fn": "outcome"
+  },
+  {
+   "args": {
+    "status": 409,
+    "body": "{\"error\":\"Another organization holds that hardware.\",\"reason\":\"held\"}"
+   },
+   "expect": {
+    "reason": "held",
+    "message": "Another organization holds that hardware."
+   },
+   "fn": "outcome"
+  },
+  {
+   "args": {
+    "status": 409,
+    "body": "{\"error\":\"Full.\",\"reason\":\"limit\"}"
+   },
+   "expect": {
+    "reason": "limit",
+    "message": "Full."
+   },
+   "fn": "outcome"
+  },
+  {
+   "args": {
+    "status": 401,
+    "body": "{\"error\":\"Missing bearer token\"}"
+   },
+   "expect": {
+    "reason": null,
+    "message": "Missing bearer token"
+   },
+   "fn": "outcome"
+  },
+  {
+   "args": {
+    "status": 200,
+    "body": "<html>"
+   },
+   "expect": {
+    "reason": null,
+    "message": "The image's manager did not take the hold (200)."
+   },
+   "fn": "outcome"
+  },
+  {
+   "args": {
+    "status": 200,
+    "body": "{\"held\":\"yes\"}"
+   },
+   "expect": {
+    "reason": null,
+    "message": "The image's manager did not take the hold (200)."
+   },
+   "fn": "outcome"
+  },
+  {
+   "args": {
+    "status": 502,
+    "body": ""
+   },
+   "expect": {
+    "reason": null,
+    "message": "The image's manager did not take the hold (502)."
+   },
+   "fn": "outcome"
+  },
+  {
+   "args": {
+    "status": 500,
+    "body": "{\"error\":7,\"reason\":7}"
+   },
+   "expect": {
+    "reason": null,
+    "message": "The image's manager did not take the hold (500)."
+   },
+   "fn": "outcome"
+  }
+ ]
+}

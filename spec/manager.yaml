@@ -82,20 +82,24 @@ paths:
             schema: {$ref: schemas/claims.yaml#/$defs/Proof}
       responses:
         '200':
-          description: Pending, or adopted with the bundle.
+          description: Pending, adopted with the bundle, or redirected to the owner's manager.
           content:
             application/json:
               schema:
                 oneOf:
                   - $ref: schemas/claims.yaml#/$defs/Pending
                   - $ref: schemas/claims.yaml#/$defs/Bundle
+                  - $ref: schemas/claims.yaml#/$defs/Redirect
         '400': {$ref: '#/components/responses/Malformed'}
         '404': {$ref: '#/components/responses/NoSuchClaim'}
         '409':
-          description: The bundle was collected already.
+          description: The bundle was collected already, or another owner holds the hardware.
           content:
             application/json:
-              schema: {$ref: schemas/claims.yaml#/$defs/Collected}
+              schema:
+                oneOf:
+                  - $ref: schemas/claims.yaml#/$defs/Collected
+                  - $ref: schemas/claims.yaml#/$defs/Held
 
   /claim/hello:
     post:
@@ -152,10 +156,10 @@ paths:
     post:
       tags: [Claiming]
       operationId: adoptByCode
-      summary: Adopt the gateway's own claim with a single-use code
+      summary: Adopt the gateway's own claim with a code
       description: >
-        A person mints a code for an organization (optionally pinned to one
-        EUI), and the gateway spends it on the claim it registered, proving
+        A person mints a code for an organization (for one gateway, optionally
+        pinned to its EUI, or a setup key for several), and the gateway spends it on the claim it registered, proving
         the claim with its secret: what a scan does, with the code standing
         in for the person. The answer is the bundle claim/poll hands over,
         plus the gateway's labels. The same request gets it again for as long
@@ -169,10 +173,13 @@ paths:
             schema: {$ref: schemas/claims.yaml#/$defs/AdoptByCode}
       responses:
         '200':
-          description: Adopted.
+          description: Adopted, or redirected to the owner's manager.
           content:
             application/json:
-              schema: {$ref: schemas/claims.yaml#/$defs/Bundle}
+              schema:
+                oneOf:
+                  - $ref: schemas/claims.yaml#/$defs/Bundle
+                  - $ref: schemas/claims.yaml#/$defs/Redirect
         '400':
           description: Malformed, or no claimId or secret (a release from before claims). The code is not spent.
           content:
@@ -189,7 +196,7 @@ paths:
             application/json:
               schema: {$ref: schemas/common.yaml#/$defs/Error}
         '409':
-          description: The gateway belongs to another organization, the organization may not hold gateways, or the bundle was collected already.
+          description: The gateway or its hardware (`reason` is `held`) belongs to another organization, the organization may not hold gateways, or the bundle was collected already.
           content:
             application/json:
               schema: {$ref: schemas/common.yaml#/$defs/Error}

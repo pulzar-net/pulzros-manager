@@ -13,7 +13,8 @@ use std::task::{Context, Poll, Waker};
 
 use ipnet::IpNet;
 use pulzros_manager::{
-    claims, console_api, console_ca, facts, lan, manager, mgmt, ssh_keys, sshca, tokens, wireguard,
+    claims, console_api, console_ca, facts, holds, lan, manager, mgmt, ssh_keys, sshca, tokens,
+    wireguard,
 };
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyRuntimeError, PyTypeError, PyValueError};
@@ -121,6 +122,43 @@ fn claims_prove(secret: Option<&str>, stored: &str, allow_prefix: bool) -> (bool
 #[pyfunction]
 fn claims_state(adopted: bool, collected: bool) -> &'static str {
     claims::state(adopted, collected)
+}
+
+#[pyfunction]
+fn claims_hardware_key(serial: &str) -> Option<String> {
+    claims::hardware_key(serial)
+}
+
+#[pyfunction]
+fn claims_may_spend(
+    uses: u32,
+    max_uses: u32,
+    expires_at: f64,
+    revoked: bool,
+    again: bool,
+    now: f64,
+) -> bool {
+    let code = claims::Code {
+        uses,
+        max_uses,
+        expires_at,
+        revoked,
+    };
+    claims::may_spend(&code, again, now)
+}
+
+#[pyfunction]
+fn holds_path(serial: &str) -> Option<String> {
+    holds::path(serial)
+}
+
+/// (held or None, reason, message).
+#[pyfunction]
+fn holds_outcome(status: u16, body: &[u8]) -> (Option<bool>, Option<String>, String) {
+    match holds::outcome(status, body) {
+        Ok(held) => (Some(held), None, String::new()),
+        Err(e) => (None, e.reason, e.message),
+    }
 }
 
 #[pyfunction]
@@ -1286,11 +1324,12 @@ mod _core {
     use super::{
         InvalidSignature, Refused, SigningKey, SshCa, VerifyingKey, X509Ca, claims_claim_id,
         claims_collect_expired, claims_commitment, claims_eui, claims_from_scan,
-        claims_hello_message, claims_labels, claims_new_claim, claims_offline_qr, claims_parse_qr,
-        claims_prove, claims_qr, claims_same_commitment, claims_scan_commitment, claims_sign_hello,
-        claims_state, claims_verify_hello, console_api_path, console_ca_console_name,
-        console_redacted, console_reply_json, console_request_body, console_request_headers,
-        console_session_headers, console_sign_in_body, console_sign_in_outcome, facts_call,
+        claims_hardware_key, claims_hello_message, claims_labels, claims_may_spend,
+        claims_new_claim, claims_offline_qr, claims_parse_qr, claims_prove, claims_qr,
+        claims_same_commitment, claims_scan_commitment, claims_sign_hello, claims_state,
+        claims_verify_hello, console_api_path, console_ca_console_name, console_redacted,
+        console_reply_json, console_request_body, console_request_headers, console_session_headers,
+        console_sign_in_body, console_sign_in_outcome, facts_call, holds_outcome, holds_path,
         lan_announces, lan_iso_time, lan_lan, manager_collect, manager_handle, manager_proved,
         manager_scanned, mgmt_answer_for, mgmt_gateway, mgmt_is_op, mgmt_outcome, mgmt_parse_push,
         mgmt_parse_state, mgmt_request, oui_files_needed, oui_hex, oui_join, ssh_keys_blob_of,

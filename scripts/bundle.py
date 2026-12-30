@@ -2,7 +2,8 @@
 
     python scripts/bundle.py OUT_DIR
 
-writes manager.json, gateway.json, link.json, gate.json (OpenAPI) and
+writes manager.json, gateway.json, link.json, gate.json,
+holds.json (OpenAPI) and
 mgmt.json (AsyncAPI) to OUT_DIR. Every $ref into spec/schemas/ becomes #/components/schemas/<Name>,
 and every schema reached is copied there, so a reader (the docs site's API
 pages, PulzrOS's spec check) never follows a file reference.
@@ -17,7 +18,7 @@ from pathlib import Path
 import yaml
 
 SPEC = Path(__file__).resolve().parent.parent / 'spec'
-DOCUMENTS = ('manager', 'gateway', 'mgmt', 'link', 'gate')
+DOCUMENTS = ('manager', 'gateway', 'mgmt', 'link', 'gate', 'holds')
 
 
 def load(path: Path) -> dict:

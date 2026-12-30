@@ -68,6 +68,10 @@ FactsTunnelVia = Literal['wired', 'wifi', 'cellular', 'none']
 
 GatewayListResultItemOpens = Literal['shell', 'tui']
 
+HoldRefusedReason = Literal['held', 'limit', 'serial']
+
+HoldSource = Literal['hold', 'redirect']
+
 Iccid = str
 
 IpAddress = str
@@ -241,7 +245,7 @@ class Addressing(TypedDict):
 
 
 class AdoptByCode(TypedDict):
-    """A gateway spending a single-use code on the claim it registered, proved as every later call is."""
+    """A gateway spending a code on the claim it registered, proved as every later call is. A code is for one gateway, or a setup key that several cards carry, each gateway spending it once."""
     claimId: ClaimId
     secret: ClaimSecret
     code: str
@@ -577,6 +581,7 @@ class ExecResult(TypedDict):
 class Facts(TypedDict):
     board: NotRequired[str]
     osVersion: NotRequired[str]
+    serial: NotRequired[str]
     system: NotRequired[System]
     modemPresent: NotRequired[bool]
     modemModel: NotRequired[str]
@@ -653,6 +658,41 @@ class GatewayListResultItem(TypedDict):
     org: NotRequired[str | None]
     seen: NotRequired[str | None]
     opens: NotRequired[GatewayListResultItemOpens]
+
+
+class Held(TypedDict):
+    """Another owner holds this hardware, and a factory reset does not change that. They let it go, or transfer it, first."""
+    error: str
+    reason: str
+
+
+class Hold(TypedDict):
+    serial: str
+    board: NotRequired[str | None]
+    eui: NotRequired[str | None]
+    source: HoldSource
+    createdAt: str
+
+
+class HoldAnswer(TypedDict):
+    """Whether the organization holds the hardware now."""
+    serial: str | None
+    held: bool
+
+
+class HoldList(TypedDict):
+    result: list[Hold]
+
+
+class HoldRefused(TypedDict):
+    error: str
+    reason: HoldRefusedReason
+
+
+class HoldRequest(TypedDict):
+    """What to show beside a hold. Both optional; other keys are ignored."""
+    board: NotRequired[str]
+    eui: NotRequired[Eui]
 
 
 class HostKey(TypedDict):
@@ -953,6 +993,7 @@ class ManagerSettings(TypedDict):
     sshUserCAs: NotRequired[list[str]]
     fleetKeys: NotRequired[list[str]]
     consoleCa: NotRequired[str]
+    tlsCa: NotRequired[str]
 
 
 class Modem(TypedDict):
@@ -1206,6 +1247,23 @@ class RecipeStepExpect(TypedDict):
     cookie: NotRequired[str]
     body: NotRequired[str]
     not_body: NotRequired[str]
+
+
+class Redirect(TypedDict):
+    """The gateway's owner has a manager of their own. The gateway takes it as a seed's: it trusts that manager's keys and no longer its image's, mints a new claim there, and spends `code` on it. Without a code it shows the new claim and waits. Followed only while unadopted, from the image's manager, over TLS that verified; a manager named by a seed or a redirect cannot redirect again. Answered the same each time the claim is proved."""
+    state: str
+    manager: RedirectManager
+    code: NotRequired[str]
+
+
+class RedirectManager(TypedDict):
+    """The manager redirected to, whole."""
+    url: str
+    sshUserCAs: NotRequired[list[str]]
+    fleetKeys: NotRequired[list[str]]
+    consoleCa: NotRequired[str]
+    tlsCa: NotRequired[str]
+    recoveryPublicKey: str
 
 
 class Register(TypedDict):

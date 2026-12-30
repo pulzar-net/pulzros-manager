@@ -26,6 +26,7 @@ pub mod claims;
 pub mod console_api;
 pub mod console_ca;
 pub mod facts;
+pub mod holds;
 pub mod lan;
 pub mod manager;
 pub mod mgmt;

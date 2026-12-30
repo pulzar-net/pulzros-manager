@@ -26,6 +26,15 @@ manager makes the claim. When the gateway is first online it registers that
 claim with its whole commitment, which the manager compares by the 24 digits.
 Its first proof, a poll or, after an offline bundle, a report, completes it.
 
+**A redirect.** An image names one manager. When a gateway's owner has their
+own, the image's manager answers its poll, or its code, with
+`{"state": "redirect", "manager": {...}, "code": "..."}`
+([Redirect](/pulzros-manager/api-reference.html)). The gateway trusts that
+manager's keys and no longer its image's, claims there and spends the code.
+With `tlsCa` in it, that manager's HTTPS certificate may come from a private
+CA. A factory reset brings the gateway back to its image's manager, which can
+redirect it again by its serial, without a code.
+
 **An adopted gateway** calls with the same proof. It reports facts about
 itself every six hours and after any change worth saying, enrols its
 WireGuard key, and sends its radios, port lock, and system log. Each answer

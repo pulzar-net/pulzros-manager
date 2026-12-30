@@ -1,0 +1,53 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://oss.pulzr.net/pulzros-manager/schemas/holds.yaml
+title: Hardware held for its owner
+$defs:
+  HoldRequest:
+    description: What to show beside a hold. Both optional; other keys are ignored.
+    type: object
+    properties:
+      board: {type: string, maxLength: 32, description: The board id the image was built for.}
+      eui: {$ref: common.yaml#/$defs/Eui}
+
+  HoldAnswer:
+    description: Whether the organization holds the hardware now.
+    type: object
+    required: [serial, held]
+    properties:
+      serial:
+        description: As it is compared (claims.hardware_key).
+        type: [string, 'null']
+      held: {type: boolean}
+
+  HoldRefused:
+    type: object
+    required: [error, reason]
+    properties:
+      error: {type: string, description: 'A sentence for a person.'}
+      reason:
+        description: >
+          `held`: another organization holds it. `limit`: this organization has
+          as many gateways as it may. `serial`: it names no single gateway.
+        enum: [held, limit, serial]
+
+  Hold:
+    type: object
+    required: [serial, source, createdAt]
+    properties:
+      serial: {type: string}
+      board: {type: [string, 'null']}
+      eui: {type: [string, 'null']}
+      source:
+        description: >
+          `hold`: the organization's manager asked. `redirect`: the image's
+          manager sent the gateway there.
+        enum: [hold, redirect]
+      createdAt: {type: string, format: date-time}
+
+  HoldList:
+    type: object
+    required: [result]
+    properties:
+      result:
+        type: array
+        items: {$ref: '#/$defs/Hold'}

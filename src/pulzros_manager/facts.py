@@ -28,7 +28,7 @@ from . import _core
 # ── the report as a whole ───────────────────────────────────────────────────
 
 # Facts kept as they come, after a type check: a word, a flag, a port.
-WORDS = ('board', 'osVersion', 'modemModel', 'tunnelState', 'tunnelVia', 'wifiUplink',
+WORDS = ('board', 'serial', 'osVersion', 'modemModel', 'tunnelState', 'tunnelVia', 'wifiUplink',
          'sshHostKey', 'concentrator', 'region')
 FLAGS = ('modemPresent', 'wiredUsable', 'sshCa')
 PORTS = ('consolePort', 'sshPort', 'tunnelConsolePort')

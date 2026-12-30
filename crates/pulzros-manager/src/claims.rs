@@ -34,6 +34,8 @@ pub const HELLO_SKEW: f64 = 120.0;
 /// forgets its manager and goes back to waiting for a claim.
 pub const NO_SUCH_GATEWAY: &str = "No such gateway.";
 pub const NO_SUCH_CLAIM: &str = "No such claim.";
+/// `reason` beside a 409's error, when another owner holds the hardware.
+pub const HELD: &str = "held";
 
 pub static CLAIM_ID: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^[0-9A-HJ-NP-TV-Z]{4}-[0-9A-HJ-NP-TV-Z]{4}-[0-9A-HJ-NP-TV-Z]{4}$").unwrap()
@@ -45,6 +47,9 @@ pub static LABEL_KEY: LazyLock<Regex> =
 /// At most this many labels on a gateway.
 pub const MAX_LABELS: usize = 32;
 pub static PREFIX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{24}$").unwrap());
+static MAC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{12}$").unwrap());
+/// What MediaTek and Ralink boards answer when nobody gave them a MAC.
+const DEFAULT_MAC: &str = "000c43";
 static NONCE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([0-9]{1,12})\.[A-Za-z0-9._-]{1,51}$").unwrap());
 static BOARD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_.-]{1,64}$").unwrap());
@@ -180,6 +185,57 @@ pub fn labels(value: &Value) -> Result<Map<String, Value>, String> {
         }
     }
     Ok(map.clone())
+}
+
+/// A gateway's hardware serial as it is compared, or None for one that names
+/// no single unit: too short or long, one character repeated, or a MAC its
+/// maker did not assign (a virtual machine's, a board's default).
+///
+/// A factory reset gives a gateway a new EUI and a new claim, and its serial
+/// is what is left to say which hardware it is. It is the gateway's own word,
+/// and nothing proves it: use it to refuse somebody else's hardware until its
+/// owner lets it go, never to give a gateway anything.
+pub fn hardware_key(serial: &str) -> Option<String> {
+    let v = serial.trim().to_lowercase();
+    let n = v.chars().count();
+    let first = v.chars().next()?;
+    if !(6..=64).contains(&n) || v.chars().all(|c| c == first) {
+        return None;
+    }
+    if MAC.is_match(&v) {
+        // Bit 0 of the first octet is multicast, bit 1 locally administered.
+        let octet = u8::from_str_radix(&v[..2], 16).ok()?;
+        if octet & 3 != 0 || v.starts_with(DEFAULT_MAC) {
+            return None;
+        }
+    }
+    Some(v)
+}
+
+/// A code a person made for gateways to join with, as a store keeps it: for
+/// one gateway, or a setup key that several cards carry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Code {
+    /// How many gateways have spent it.
+    pub uses: u32,
+    /// How many may.
+    pub max_uses: u32,
+    pub expires_at: f64,
+    pub revoked: bool,
+}
+
+/// Whether a gateway may spend a code now. `again` is whether this gateway
+/// spent it before: with a setup key it is let in and not counted twice, so
+/// one refused for something since put right can try again. Check it in the
+/// statement that counts the use, or two gateways take the last one.
+pub fn may_spend(code: &Code, again: bool, now: f64) -> bool {
+    !code.revoked
+        && now < code.expires_at
+        && if again {
+            code.max_uses > 1
+        } else {
+            code.uses < code.max_uses
+        }
 }
 
 /// Whether a collected claim's retry window has passed.

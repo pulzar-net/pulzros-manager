@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use pulzros_manager::{claims, console_api, facts, lan, mgmt, tokens, wireguard};
+use pulzros_manager::{claims, console_api, facts, holds, lan, mgmt, tokens, wireguard};
 use serde_json::{Map, Value, json};
 
 fn load(name: &str) -> Value {
@@ -117,6 +117,21 @@ fn claims() {
             "state" => json!(claims::state(
                 a["adopted"].as_bool().unwrap(),
                 a["collected"].as_bool().unwrap()
+            )),
+            "hardware_key" if !a["serial"].is_string() => {
+                assert!(want.is_null(), "case {i}");
+                continue;
+            }
+            "hardware_key" => json!(claims::hardware_key(s(&a["serial"]))),
+            "may_spend" => json!(claims::may_spend(
+                &claims::Code {
+                    uses: a["uses"].as_u64().unwrap() as u32,
+                    max_uses: a["maxUses"].as_u64().unwrap() as u32,
+                    expires_at: a["expiresAt"].as_f64().unwrap(),
+                    revoked: a["revoked"].as_bool().unwrap(),
+                },
+                a["again"].as_bool().unwrap(),
+                a["now"].as_f64().unwrap(),
             )),
             "collect_expired" => json!(claims::collect_expired(
                 a["collectedAt"].as_f64(),
@@ -637,5 +652,24 @@ fn manager() {
             case["events"],
             "{name}: events"
         );
+    }
+}
+
+#[test]
+fn holding() {
+    let doc = load("holds");
+    for (i, f, a, case) in cases(&doc) {
+        let got = match f {
+            "path" => json!(holds::path(s(&a["serial"]))),
+            "outcome" => {
+                let status = a["status"].as_u64().unwrap() as u16;
+                match holds::outcome(status, s(&a["body"]).as_bytes()) {
+                    Ok(held) => json!({ "held": held }),
+                    Err(e) => json!({ "reason": e.reason, "message": e.message }),
+                }
+            }
+            _ => panic!("{f}"),
+        };
+        assert_eq!(&got, &case["expect"], "case {i}");
     }
 }

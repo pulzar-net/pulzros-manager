@@ -16,6 +16,15 @@ description: What each side may believe of the other, and the keys it rests on.
   reach it, and its backhaul is concluded from its readings rather than
   taken from it. Every value it sends is checked and clipped before a person
   sees it.
+- **Not its serial.** After a factory reset a gateway has a new EUI and a new
+  claim, and only its hardware serial says which one it was. It is the
+  gateway's word, and any key it could sign it with it made itself. So a
+  manager may refuse by it, and never grants: hardware one owner holds is not
+  adopted by another until they let it go (409, `reason: held`), and a serial
+  alone never earns a bundle, a code or a login. `claims.hardware_key` says
+  when two serials are the same, and which name no single unit. A manager holds
+  its hardware at the one the image names with `holds`
+  ([the API](/pulzros-manager/api-reference.html)).
 
 ## What a gateway believes of a manager
 

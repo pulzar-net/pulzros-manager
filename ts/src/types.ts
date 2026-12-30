@@ -35,7 +35,7 @@ export interface Addressing {
 
 export type AddressingMode = 'dhcp' | 'static';
 
-/** A gateway spending a single-use code on the claim it registered, proved as every later call is. */
+/** A gateway spending a code on the claim it registered, proved as every later call is. A code is for one gateway, or a setup key that several cards carry, each gateway spending it once. */
 export interface AdoptByCode {
   claimId: ClaimId;
   secret: ClaimSecret;
@@ -538,6 +538,8 @@ export interface Facts {
   /** The board id the image was built for. */
   board?: string;
   osVersion?: string;
+  /** The hardware's serial, as registering a claim gives it. A gateway adopted with a carried bundle never registered, so says it here. */
+  serial?: string;
   system?: System;
   modemPresent?: boolean;
   modemModel?: string;
@@ -652,6 +654,52 @@ export interface GatewayListResultItem {
 
 /** tui labels the row Console. */
 export type GatewayListResultItemOpens = 'shell' | 'tui';
+
+/** Another owner holds this hardware, and a factory reset does not change that. They let it go, or transfer it, first. */
+export interface Held {
+  error: string;
+  reason: string;
+}
+
+export interface Hold {
+  serial: string;
+  board?: string | null;
+  eui?: string | null;
+  /** `hold`: the organization's manager asked. `redirect`: the image's manager sent the gateway there. */
+  source: HoldSource;
+  createdAt: string;
+}
+
+/** Whether the organization holds the hardware now. */
+export interface HoldAnswer {
+  /** As it is compared (claims.hardware_key). */
+  serial: string | null;
+  held: boolean;
+}
+
+export interface HoldList {
+  result: Hold[];
+}
+
+export interface HoldRefused {
+  /** A sentence for a person. */
+  error: string;
+  /** `held`: another organization holds it. `limit`: this organization has as many gateways as it may. `serial`: it names no single gateway. */
+  reason: HoldRefusedReason;
+}
+
+/** `held`: another organization holds it. `limit`: this organization has as many gateways as it may. `serial`: it names no single gateway. */
+export type HoldRefusedReason = 'held' | 'limit' | 'serial';
+
+/** What to show beside a hold. Both optional; other keys are ignored. */
+export interface HoldRequest {
+  /** The board id the image was built for. */
+  board?: string;
+  eui?: Eui;
+}
+
+/** `hold`: the organization's manager asked. `redirect`: the image's manager sent the gateway there. */
+export type HoldSource = 'hold' | 'redirect';
 
 export interface HostKey {
   hostKey: SshPublicKeyLine;
@@ -1033,6 +1081,8 @@ export interface ManagerSettings {
   fleetKeys?: string[];
   /** base64 DER of an X.509 CA the console certificates must chain to (as openssl verify -partial_chain). Absent: the console certificate is not pinned to a CA. */
   consoleCa?: string;
+  /** base64 DER of the X.509 CA that signs this manager's HTTPS certificate. The gateway then trusts only it for calls to `url`. Absent: the public CAs. */
+  tlsCa?: string;
 }
 
 export interface Modem {
@@ -1369,11 +1419,36 @@ export type RecipeStepMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** Text with placeholders: {{credential.<name>}}, {{var.<captured>}}, {{basic:<user>:<password>}}, and md5hex: sha1hex: sha256hex: b64: urlenc: json: before space-separated terms (credential.x, var.x, 'literal'), nestable. json: is the JSON-string inside of its input, without the quotes. */
 export type RecipeTemplate = string;
 
+/** The gateway's owner has a manager of their own. The gateway takes it as a seed's: it trusts that manager's keys and no longer its image's, mints a new claim there, and spends `code` on it. Without a code it shows the new claim and waits. Followed only while unadopted, from the image's manager, over TLS that verified; a manager named by a seed or a redirect cannot redirect again. Answered the same each time the claim is proved. */
+export interface Redirect {
+  state: string;
+  manager: RedirectManager;
+  /** A code made at that manager. Sent only to a gateway somebody showed they hold (its code, its button, a setup key), never for its serial. */
+  code?: string;
+}
+
+/** The manager redirected to, whole. */
+export interface RedirectManager {
+  /** https only, a host name (no user, no IP literal in brackets, no percent escapes), an optional port and a plain path; no query or fragment; a trailing / is dropped. As PulzrOS's manager.sh checks it. The gateway's calls to its manager go here, and its device-firmware hosts default to fw.<this host>. */
+  url: string;
+  /** The SSH user CAs whose certificates the gateway accepts, as authorized_keys lines (ssh-ed25519 only, comment allowed). [] or absent: no certificate is accepted (never the image's CA). To rotate, list the old and new CA together, then adopt again or push. */
+  sshUserCAs?: string[];
+  /** root's authorized_keys: ssh-ed25519, ecdsa-sha2-nistp256, or ssh-rsa of 3072 bits or more. [] or absent: none. None may be one of the CAs. */
+  fleetKeys?: string[];
+  /** base64 DER of an X.509 CA the console certificates must chain to (as openssl verify -partial_chain). Absent: the console certificate is not pinned to a CA. */
+  consoleCa?: string;
+  /** base64 DER of the X.509 CA that signs this manager's HTTPS certificate. The gateway then trusts only it for calls to `url`. Absent: the public CAs. */
+  tlsCa?: string;
+  /** Its Ed25519 public key as a seed gives it, an ssh-ed25519 line. */
+  recoveryPublicKey: string;
+}
+
 /** A gateway announcing a claim. Grants nothing. */
 export interface Register {
   claimId: ClaimId;
   commitment: Commitment;
   eui: Eui;
+  /** The hardware's serial: a CPU's, or the MAC of its first port. All that ties a gateway to the one it was before a factory reset. The gateway's own word, so a manager may refuse by it and never grant. */
   serial?: string;
   /** The board id the image was built for. */
   board?: string;
