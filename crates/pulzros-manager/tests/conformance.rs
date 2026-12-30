@@ -118,6 +118,21 @@ fn claims() {
                 a["adopted"].as_bool().unwrap(),
                 a["collected"].as_bool().unwrap()
             )),
+            "hardware_key" if !a["serial"].is_string() => {
+                assert!(want.is_null(), "case {i}");
+                continue;
+            }
+            "hardware_key" => json!(claims::hardware_key(s(&a["serial"]))),
+            "may_spend" => json!(claims::may_spend(
+                &claims::Code {
+                    uses: a["uses"].as_u64().unwrap() as u32,
+                    max_uses: a["maxUses"].as_u64().unwrap() as u32,
+                    expires_at: a["expiresAt"].as_f64().unwrap(),
+                    revoked: a["revoked"].as_bool().unwrap(),
+                },
+                a["again"].as_bool().unwrap(),
+                a["now"].as_f64().unwrap(),
+            )),
             "collect_expired" => json!(claims::collect_expired(
                 a["collectedAt"].as_f64(),
                 a["now"].as_f64().unwrap()

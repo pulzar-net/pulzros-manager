@@ -33,6 +33,7 @@ macro_rules! pattern {
 /// Facts kept as they come, after a type check: a word, a flag, a port.
 pub const WORDS: &[&str] = &[
     "board",
+    "serial",
     "osVersion",
     "modemModel",
     "tunnelState",

@@ -67,7 +67,7 @@ What your manager decides:
 | `bundle(claim)` | What an adopted gateway collects: its owner's name, your recovery public key, and its broker login. Called on each collection, so a password is minted when it is handed over. |
 | `report(claim, gateway, cleaned, raw, backhaul, ip)` | Keep a report. `cleaned` is `facts.clean(raw)`: each value checked, unknown keys dropped, a key present only if it was reported. Return what the answer adds. |
 | `enroll(claim, public_key)` | Add the gateway's WireGuard key to your hub. |
-| `adopt_by_code(code, claim, name, labels, ip)` | Spend a code a person made on the gateway's proved claim and adopt it, as a scan would. Returns the labels it holds, the code's over the gateway's; Refusal 403 for a bad code, 409 for a claim that can't be taken. |
+| `adopt_by_code(code, claim, name, labels, ip)` | Spend a code a person made on the gateway's proved claim and adopt it, as a scan would. Returns the labels it holds, the code's over the gateway's; Refusal 403 for a bad code, 409 for a claim that can't be taken. `claims.may_spend` is the rule, for a code of one gateway or a setup key of several. |
 | `gateway_call(route, claim, body, ip)` | Every other proved route: `radios`, `lock`, `syslog`, `broker-password`, `wifi-networks`, `tunnel-test`, `console-signin`. |
 
 A hook's answer is written as JSON the way Flask's `jsonify` writes it: a

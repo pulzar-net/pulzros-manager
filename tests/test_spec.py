@@ -16,6 +16,7 @@ SCHEMAS = sorted((SPEC / 'schemas').glob('*.yaml'))
 EXAMPLES = {
     'register.json': 'claims.yaml#/$defs/Register',
     'bundle.json': 'claims.yaml#/$defs/Bundle',
+    'redirect.json': 'claims.yaml#/$defs/Redirect',
     'bundle-manager.json': 'claims.yaml#/$defs/Bundle',
     'adopt.json': 'claims.yaml#/$defs/AdoptByCode',
     'report.json': 'facts.yaml#/$defs/Report',

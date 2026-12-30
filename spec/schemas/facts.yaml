@@ -22,6 +22,11 @@ $defs:
     properties:
       board: {type: string, description: The board id the image was built for.}
       osVersion: {type: string}
+      serial:
+        description: >
+          The hardware's serial, as registering a claim gives it. A gateway
+          adopted with a carried bundle never registered, so says it here.
+        type: string
       system: {$ref: '#/$defs/System'}
       modemPresent: {type: boolean}
       modemModel: {type: string}

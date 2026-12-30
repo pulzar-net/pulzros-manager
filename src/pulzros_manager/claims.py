@@ -46,6 +46,8 @@ HELLO_SKEW = 120
 # (a timeout, a 500, a proxy's 404 page) it retries.
 NO_SUCH_GATEWAY = 'No such gateway.'
 NO_SUCH_CLAIM = 'No such claim.'
+# `reason` beside a 409's error, when another owner holds the hardware.
+HELD = 'held'
 
 
 def claim_id(value: object) -> str | None:
@@ -126,6 +128,32 @@ def labels(value: object) -> dict:
         return json.loads(_core.claims_labels(text))
     except _core.Refused as e:
         raise ValueError(e.args[0]) from None
+
+
+def hardware_key(serial: object) -> str | None:
+    """A gateway's hardware serial as it is compared, or None for one that
+    names no single unit: too short or long, one character repeated, or a MAC
+    its maker did not assign (a virtual machine's, a board's default).
+
+    A factory reset gives a gateway a new EUI and a new claim, and its serial
+    is what is left to say which hardware it is. It is the gateway's own word,
+    and nothing proves it: use it to refuse somebody else's hardware until its
+    owner lets it go, never to give a gateway anything.
+    """
+    return _core.claims_hardware_key(serial) if isinstance(serial, str) else None
+
+
+def may_spend(uses: int, max_uses: int, expires_at: float, *, revoked: bool = False, again: bool = False,
+              now: float | None = None) -> bool:
+    """Whether a gateway may spend a code now: one made for a single gateway,
+    or a setup key that several cards carry.
+
+    `again` is whether this gateway spent it before: with a setup key it is
+    let in and not counted twice. Check it in the statement that counts the
+    use, or two gateways take the last one.
+    """
+    return _core.claims_may_spend(uses, max_uses, expires_at, revoked, again,
+                                  now if now is not None else time.time())
 
 
 def collect_expired(collected_at: float | None, now: float | None = None) -> bool:

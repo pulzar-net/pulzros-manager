@@ -124,6 +124,29 @@ fn claims_state(adopted: bool, collected: bool) -> &'static str {
 }
 
 #[pyfunction]
+fn claims_hardware_key(serial: &str) -> Option<String> {
+    claims::hardware_key(serial)
+}
+
+#[pyfunction]
+fn claims_may_spend(
+    uses: u32,
+    max_uses: u32,
+    expires_at: f64,
+    revoked: bool,
+    again: bool,
+    now: f64,
+) -> bool {
+    let code = claims::Code {
+        uses,
+        max_uses,
+        expires_at,
+        revoked,
+    };
+    claims::may_spend(&code, again, now)
+}
+
+#[pyfunction]
 fn claims_collect_expired(collected_at: Option<f64>, now: f64) -> bool {
     claims::collect_expired(collected_at, now)
 }
@@ -1286,19 +1309,19 @@ mod _core {
     use super::{
         InvalidSignature, Refused, SigningKey, SshCa, VerifyingKey, X509Ca, claims_claim_id,
         claims_collect_expired, claims_commitment, claims_eui, claims_from_scan,
-        claims_hello_message, claims_labels, claims_new_claim, claims_offline_qr, claims_parse_qr,
-        claims_prove, claims_qr, claims_same_commitment, claims_scan_commitment, claims_sign_hello,
-        claims_state, claims_verify_hello, console_api_path, console_ca_console_name,
-        console_redacted, console_reply_json, console_request_body, console_request_headers,
-        console_session_headers, console_sign_in_body, console_sign_in_outcome, facts_call,
-        lan_announces, lan_iso_time, lan_lan, manager_collect, manager_handle, manager_proved,
-        manager_scanned, mgmt_answer_for, mgmt_gateway, mgmt_is_op, mgmt_outcome, mgmt_parse_push,
-        mgmt_parse_state, mgmt_request, oui_files_needed, oui_hex, oui_join, ssh_keys_blob_of,
-        ssh_keys_fingerprint, ssh_keys_parse, ssh_keys_verify_userauth, sshca_ed25519_public,
-        sshca_source_address, tokens_verify, wireguard_check_reachable, wireguard_hub_address,
-        wireguard_next_free, wireguard_online, wireguard_parse_dump, wireguard_peer_config,
-        wireguard_peer_set, wireguard_status_for, wireguard_tunnel, wireguard_valid_public_key,
-        wireguard_version,
+        claims_hardware_key, claims_hello_message, claims_labels, claims_may_spend,
+        claims_new_claim, claims_offline_qr, claims_parse_qr, claims_prove, claims_qr,
+        claims_same_commitment, claims_scan_commitment, claims_sign_hello, claims_state,
+        claims_verify_hello, console_api_path, console_ca_console_name, console_redacted,
+        console_reply_json, console_request_body, console_request_headers, console_session_headers,
+        console_sign_in_body, console_sign_in_outcome, facts_call, lan_announces, lan_iso_time,
+        lan_lan, manager_collect, manager_handle, manager_proved, manager_scanned, mgmt_answer_for,
+        mgmt_gateway, mgmt_is_op, mgmt_outcome, mgmt_parse_push, mgmt_parse_state, mgmt_request,
+        oui_files_needed, oui_hex, oui_join, ssh_keys_blob_of, ssh_keys_fingerprint,
+        ssh_keys_parse, ssh_keys_verify_userauth, sshca_ed25519_public, sshca_source_address,
+        tokens_verify, wireguard_check_reachable, wireguard_hub_address, wireguard_next_free,
+        wireguard_online, wireguard_parse_dump, wireguard_peer_config, wireguard_peer_set,
+        wireguard_status_for, wireguard_tunnel, wireguard_valid_public_key, wireguard_version,
     };
 
     use pyo3::prelude::*;

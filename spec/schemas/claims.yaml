@@ -20,7 +20,12 @@ $defs:
       claimId: {$ref: common.yaml#/$defs/ClaimId}
       commitment: {$ref: common.yaml#/$defs/Commitment}
       eui: {$ref: common.yaml#/$defs/Eui}
-      serial: {type: string}
+      serial:
+        description: >
+          The hardware's serial: a CPU's, or the MAC of its first port. All
+          that ties a gateway to the one it was before a factory reset. The
+          gateway's own word, so a manager may refuse by it and never grant.
+        type: string
       board: {type: string, description: The board id the image was built for.}
       version: {type: string, description: The PulzrOS version.}
       simIccid:
@@ -43,6 +48,49 @@ $defs:
     required: [state]
     properties:
       state: {const: pending}
+
+  Redirect:
+    description: >
+      The gateway's owner has a manager of their own. The gateway takes it as
+      a seed's: it trusts that manager's keys and no longer its image's, mints
+      a new claim there, and spends `code` on it. Without a code it shows the
+      new claim and waits. Followed only while unadopted, from the image's
+      manager, over TLS that verified; a manager named by a seed or a redirect
+      cannot redirect again. Answered the same each time the claim is proved.
+    type: object
+    required: [state, manager]
+    properties:
+      state: {const: redirect}
+      manager: {$ref: '#/$defs/RedirectManager'}
+      code:
+        description: >
+          A code made at that manager. Sent only to a gateway somebody showed
+          they hold (its code, its button, a setup key), never for its serial.
+        type: string
+        minLength: 1
+        maxLength: 64
+
+  RedirectManager:
+    description: The manager redirected to, whole.
+    allOf:
+      - $ref: '#/$defs/ManagerSettings'
+      - type: object
+        required: [recoveryPublicKey]
+        properties:
+          recoveryPublicKey:
+            description: Its Ed25519 public key as a seed gives it, an ssh-ed25519 line.
+            type: string
+            pattern: '^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}( [^\r\n]*)?$'
+
+  Held:
+    description: >
+      Another owner holds this hardware, and a factory reset does not change
+      that. They let it go, or transfer it, first.
+    type: object
+    required: [error, reason]
+    properties:
+      error: {type: string}
+      reason: {const: held}
 
   Collected:
     description: >
@@ -134,6 +182,13 @@ $defs:
           is not pinned to a CA.
         type: string
         contentEncoding: base64
+      tlsCa:
+        description: >
+          base64 DER of the X.509 CA that signs this manager's HTTPS
+          certificate. The gateway then trusts only it for calls to `url`.
+          Absent: the public CAs.
+        type: string
+        contentEncoding: base64
 
   MqttLogin:
     type: object
@@ -147,7 +202,10 @@ $defs:
       password: {type: [string, 'null']}
 
   AdoptByCode:
-    description: A gateway spending a single-use code on the claim it registered, proved as every later call is.
+    description: >
+      A gateway spending a code on the claim it registered, proved as every
+      later call is. A code is for one gateway, or a setup key that several
+      cards carry, each gateway spending it once.
     allOf:
       - $ref: '#/$defs/Proof'
       - type: object

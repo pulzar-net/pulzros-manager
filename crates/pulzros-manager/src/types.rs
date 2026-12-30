@@ -106,7 +106,8 @@ pub enum AddressingMode {
     Static,
 }
 
-/// A gateway spending a single-use code on the claim it registered, proved as every later call is.
+/// A gateway spending a code on the claim it registered, proved as every later call is. A code is
+/// for one gateway, or a setup key that several cards carry, each gateway spending it once.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct AdoptByCode {
     #[serde(rename = "claimId")]
@@ -995,6 +996,10 @@ pub struct Facts {
     pub board: Option<String>,
     #[serde(rename = "osVersion", default, skip_serializing_if = "Option::is_none")]
     pub os_version: Option<String>,
+    /// The hardware's serial, as registering a claim gives it. A gateway adopted with a carried
+    /// bundle never registered, so says it here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serial: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<System>,
     #[serde(rename = "modemPresent", default, skip_serializing_if = "Option::is_none")]
@@ -1213,6 +1218,14 @@ pub enum GatewayListResultItemOpens {
     Shell,
     #[serde(rename = "tui")]
     Tui,
+}
+
+/// Another owner holds this hardware, and a factory reset does not change that. They let it go, or
+/// transfer it, first.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Held {
+    pub error: String,
+    pub reason: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1904,6 +1917,10 @@ pub struct ManagerSettings {
     /// -partial_chain). Absent: the console certificate is not pinned to a CA.
     #[serde(rename = "consoleCa", default, skip_serializing_if = "Option::is_none")]
     pub console_ca: Option<String>,
+    /// base64 DER of the X.509 CA that signs this manager's HTTPS certificate. The gateway then
+    /// trusts only it for calls to `url`. Absent: the public CAs.
+    #[serde(rename = "tlsCa", default, skip_serializing_if = "Option::is_none")]
+    pub tls_ca: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -2701,6 +2718,51 @@ pub enum RecipeStepMethod {
 /// var.x, 'literal'), nestable. json: is the JSON-string inside of its input, without the quotes.
 pub type RecipeTemplate = String;
 
+/// The gateway's owner has a manager of their own. The gateway takes it as a seed's: it trusts that
+/// manager's keys and no longer its image's, mints a new claim there, and spends `code` on it.
+/// Without a code it shows the new claim and waits. Followed only while unadopted, from the image's
+/// manager, over TLS that verified; a manager named by a seed or a redirect cannot redirect again.
+/// Answered the same each time the claim is proved.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Redirect {
+    pub state: String,
+    pub manager: RedirectManager,
+    /// A code made at that manager. Sent only to a gateway somebody showed they hold (its code, its
+    /// button, a setup key), never for its serial.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+/// The manager redirected to, whole.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RedirectManager {
+    /// https only, a host name (no user, no IP literal in brackets, no percent escapes), an
+    /// optional port and a plain path; no query or fragment; a trailing / is dropped. As PulzrOS's
+    /// manager.sh checks it. The gateway's calls to its manager go here, and its device-firmware
+    /// hosts default to fw.<this host>.
+    pub url: String,
+    /// The SSH user CAs whose certificates the gateway accepts, as authorized_keys lines
+    /// (ssh-ed25519 only, comment allowed). [] or absent: no certificate is accepted (never the
+    /// image's CA). To rotate, list the old and new CA together, then adopt again or push.
+    #[serde(rename = "sshUserCAs", default, skip_serializing_if = "Option::is_none")]
+    pub ssh_user_c_as: Option<Vec<String>>,
+    /// root's authorized_keys: ssh-ed25519, ecdsa-sha2-nistp256, or ssh-rsa of 3072 bits or more.
+    /// [] or absent: none. None may be one of the CAs.
+    #[serde(rename = "fleetKeys", default, skip_serializing_if = "Option::is_none")]
+    pub fleet_keys: Option<Vec<String>>,
+    /// base64 DER of an X.509 CA the console certificates must chain to (as openssl verify
+    /// -partial_chain). Absent: the console certificate is not pinned to a CA.
+    #[serde(rename = "consoleCa", default, skip_serializing_if = "Option::is_none")]
+    pub console_ca: Option<String>,
+    /// base64 DER of the X.509 CA that signs this manager's HTTPS certificate. The gateway then
+    /// trusts only it for calls to `url`. Absent: the public CAs.
+    #[serde(rename = "tlsCa", default, skip_serializing_if = "Option::is_none")]
+    pub tls_ca: Option<String>,
+    /// Its Ed25519 public key as a seed gives it, an ssh-ed25519 line.
+    #[serde(rename = "recoveryPublicKey")]
+    pub recovery_public_key: String,
+}
+
 /// A gateway announcing a claim. Grants nothing.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Register {
@@ -2708,6 +2770,9 @@ pub struct Register {
     pub claim_id: ClaimId,
     pub commitment: Commitment,
     pub eui: Eui,
+    /// The hardware's serial: a CPU's, or the MAC of its first port. All that ties a gateway to the
+    /// one it was before a factory reset. The gateway's own word, so a manager may refuse by it and
+    /// never grant.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub serial: Option<String>,
     /// The board id the image was built for.
