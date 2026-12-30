@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use pulzros_manager::{claims, console_api, facts, lan, mgmt, tokens, wireguard};
+use pulzros_manager::{claims, console_api, facts, holds, lan, mgmt, tokens, wireguard};
 use serde_json::{Map, Value, json};
 
 fn load(name: &str) -> Value {
@@ -652,5 +652,24 @@ fn manager() {
             case["events"],
             "{name}: events"
         );
+    }
+}
+
+#[test]
+fn holding() {
+    let doc = load("holds");
+    for (i, f, a, case) in cases(&doc) {
+        let got = match f {
+            "path" => json!(holds::path(s(&a["serial"]))),
+            "outcome" => {
+                let status = a["status"].as_u64().unwrap() as u16;
+                match holds::outcome(status, s(&a["body"]).as_bytes()) {
+                    Ok(held) => json!({ "held": held }),
+                    Err(e) => json!({ "reason": e.reason, "message": e.message }),
+                }
+            }
+            _ => panic!("{f}"),
+        };
+        assert_eq!(&got, &case["expect"], "case {i}");
     }
 }

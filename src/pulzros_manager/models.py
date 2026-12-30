@@ -68,6 +68,10 @@ FactsTunnelVia = Literal['wired', 'wifi', 'cellular', 'none']
 
 GatewayListResultItemOpens = Literal['shell', 'tui']
 
+HoldRefusedReason = Literal['held', 'limit', 'serial']
+
+HoldSource = Literal['hold', 'redirect']
+
 Iccid = str
 
 IpAddress = str
@@ -660,6 +664,35 @@ class Held(TypedDict):
     """Another owner holds this hardware, and a factory reset does not change that. They let it go, or transfer it, first."""
     error: str
     reason: str
+
+
+class Hold(TypedDict):
+    serial: str
+    board: NotRequired[str | None]
+    eui: NotRequired[str | None]
+    source: HoldSource
+    createdAt: str
+
+
+class HoldAnswer(TypedDict):
+    """Whether the organization holds the hardware now."""
+    serial: str | None
+    held: bool
+
+
+class HoldList(TypedDict):
+    result: list[Hold]
+
+
+class HoldRefused(TypedDict):
+    error: str
+    reason: HoldRefusedReason
+
+
+class HoldRequest(TypedDict):
+    """What to show beside a hold. Both optional; other keys are ignored."""
+    board: NotRequired[str]
+    eui: NotRequired[Eui]
 
 
 class HostKey(TypedDict):

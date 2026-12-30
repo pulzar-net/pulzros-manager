@@ -661,6 +661,46 @@ export interface Held {
   reason: string;
 }
 
+export interface Hold {
+  serial: string;
+  board?: string | null;
+  eui?: string | null;
+  /** `hold`: the organization's manager asked. `redirect`: the image's manager sent the gateway there. */
+  source: HoldSource;
+  createdAt: string;
+}
+
+/** Whether the organization holds the hardware now. */
+export interface HoldAnswer {
+  /** As it is compared (claims.hardware_key). */
+  serial: string | null;
+  held: boolean;
+}
+
+export interface HoldList {
+  result: Hold[];
+}
+
+export interface HoldRefused {
+  /** A sentence for a person. */
+  error: string;
+  /** `held`: another organization holds it. `limit`: this organization has as many gateways as it may. `serial`: it names no single gateway. */
+  reason: HoldRefusedReason;
+}
+
+/** `held`: another organization holds it. `limit`: this organization has as many gateways as it may. `serial`: it names no single gateway. */
+export type HoldRefusedReason = 'held' | 'limit' | 'serial';
+
+/** What to show beside a hold. Both optional; other keys are ignored. */
+export interface HoldRequest {
+  /** The board id the image was built for. */
+  board?: string;
+  eui?: Eui;
+}
+
+/** `hold`: the organization's manager asked. `redirect`: the image's manager sent the gateway there. */
+export type HoldSource = 'hold' | 'redirect';
+
 export interface HostKey {
   hostKey: SshPublicKeyLine;
 }

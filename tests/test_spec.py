@@ -33,6 +33,8 @@ EXAMPLES = {
     'credential-rotate.json': 'link.yaml#/$defs/CredentialRotate',
     'link-rotate.json': 'link.yaml#/$defs/Rotate',
     'credential-grant.json': 'link.yaml#/$defs/CredentialGrant',
+    'hold.json': 'holds.yaml#/$defs/HoldRequest',
+    'hold-refused.json': 'holds.yaml#/$defs/HoldRefused',
     'gate-login.json': 'gate.yaml#/$defs/Login',
     'gate-connection.json': 'gate.yaml#/$defs/Connection',
     'gate-channel-open.json': 'gate.yaml#/$defs/ChannelOpen',
@@ -61,7 +63,7 @@ def test_schema_files_are_json_schema(path):
     assert doc['$id'] == f'https://oss.pulzr.net/pulzros-manager/schemas/{path.name}'
 
 
-@pytest.mark.parametrize('name', ['manager', 'gateway', 'mgmt', 'link', 'gate'])
+@pytest.mark.parametrize('name', ['manager', 'gateway', 'mgmt', 'link', 'gate', 'holds'])
 def test_documents_load(name):
     doc = load(SPEC / f'{name}.yaml')
     assert doc.get('openapi', doc.get('asyncapi'))
@@ -85,7 +87,7 @@ def bundler():
     return module
 
 
-@pytest.mark.parametrize('name', ['manager', 'gateway', 'mgmt', 'link', 'gate'])
+@pytest.mark.parametrize('name', ['manager', 'gateway', 'mgmt', 'link', 'gate', 'holds'])
 def test_bundles_are_self_contained(name):
     doc = bundler().bundle(name)
     text = json.dumps(doc)
@@ -111,7 +113,7 @@ def test_bundles_are_self_contained(name):
 
 def test_manager_spec_is_openapi():
     from openapi_spec_validator import validate
-    for name in ('manager', 'gateway', 'link', 'gate'):
+    for name in ('manager', 'gateway', 'link', 'gate', 'holds'):
         validate(bundler().bundle(name))
 
 

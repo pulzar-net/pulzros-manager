@@ -1,0 +1,97 @@
+openapi: 3.1.0
+info:
+  title: Hardware held for its owner
+  version: 1.0.0
+  summary: What a manager asks the manager an image names, so a reset gateway stays its owner's.
+  description: |
+    An image names one manager, and a factory reset brings a gateway back to
+    it. A gateway whose owner runs a manager of their own would then be
+    anybody's to claim there. So the owner's manager holds the hardware at the
+    image's: nobody else can claim it, and after a reset it is redirected to
+    its owner's manager again (`state: redirect` in the gateway API).
+
+    A gateway that was redirected is held already. One set up straight from
+    its manager's own seed never met the image's manager, and is what this API
+    is for: hold it once it has collected its bundle, and let it go when it is
+    released.
+
+    **Who is calling.** `Authorization: Bearer <key>`, an API key of the
+    organization that owns the gateways, which may administer it.
+
+    **A hold is the organization's word.** A serial proves nothing, and a
+    gateway cannot sign for its own: any key it has it made itself. A hold is
+    safe because of how little it does. It is first come, it counts against
+    how many gateways the organization may have, and it only ever refuses:
+    nobody gets a gateway, a code or a login by it.
+
+    Within version 1, changes are additions only: new optional keys, new
+    paths. Both sides ignore keys they do not know.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: '{manager}/api/v1/gateway-ops'
+    variables:
+      manager:
+        default: https://manager.example
+security:
+  - key: []
+tags:
+  - name: Holds
+paths:
+  /holds:
+    get:
+      tags: [Holds]
+      operationId: listHolds
+      summary: The hardware the organization holds
+      responses:
+        '200':
+          description: Newest first.
+          content: {application/json: {schema: {$ref: schemas/holds.yaml#/$defs/HoldList}}}
+        default: {$ref: '#/components/responses/Refused'}
+
+  /holds/{serial}:
+    parameters:
+      - name: serial
+        in: path
+        required: true
+        description: The hardware's serial, as the gateway registers it, percent-encoded.
+        schema: {type: string, minLength: 1, maxLength: 64}
+    put:
+      tags: [Holds]
+      operationId: holdHardware
+      summary: Hold a gateway's hardware
+      description: Idempotent. Tell the owner about a 409; it does not undo the gateway's setup.
+      requestBody:
+        content: {application/json: {schema: {$ref: schemas/holds.yaml#/$defs/HoldRequest}}}
+      responses:
+        '200':
+          description: Held.
+          content: {application/json: {schema: {$ref: schemas/holds.yaml#/$defs/HoldAnswer}}}
+        '400':
+          description: The serial names no single gateway (`serial`), or the body is malformed.
+          content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}
+        '409':
+          description: Another organization holds it (`held`), or this one has as many as it may (`limit`).
+          content: {application/json: {schema: {$ref: schemas/holds.yaml#/$defs/HoldRefused}}}
+        default: {$ref: '#/components/responses/Refused'}
+    delete:
+      tags: [Holds]
+      operationId: releaseHardware
+      summary: Let a gateway's hardware go
+      description: >
+        Idempotent. Anybody may claim it from then on. Ends the organization's
+        own hold only: another's is left, and answered the same.
+      responses:
+        '200':
+          description: Not held by this organization any more.
+          content: {application/json: {schema: {$ref: schemas/holds.yaml#/$defs/HoldAnswer}}}
+        default: {$ref: '#/components/responses/Refused'}
+
+components:
+  securitySchemes:
+    key: {type: http, scheme: bearer}
+  responses:
+    Refused:
+      description: The key is missing, wrong or may not do this, or too many requests (429, with Retry-After).
+      content: {application/json: {schema: {$ref: schemas/common.yaml#/$defs/Error}}}

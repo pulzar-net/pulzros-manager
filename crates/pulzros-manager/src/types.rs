@@ -1229,6 +1229,77 @@ pub struct Held {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Hold {
+    pub serial: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eui: Option<String>,
+    /// `hold`: the organization's manager asked. `redirect`: the image's manager sent the gateway
+    /// there.
+    pub source: HoldSource,
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+}
+
+/// Whether the organization holds the hardware now.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HoldAnswer {
+    /// As it is compared (claims.hardware_key).
+    #[serde(default)]
+    pub serial: Option<String>,
+    pub held: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HoldList {
+    pub result: Vec<Hold>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HoldRefused {
+    /// A sentence for a person.
+    pub error: String,
+    /// `held`: another organization holds it. `limit`: this organization has as many gateways as it
+    /// may. `serial`: it names no single gateway.
+    pub reason: HoldRefusedReason,
+}
+
+/// `held`: another organization holds it. `limit`: this organization has as many gateways as it
+/// may. `serial`: it names no single gateway.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HoldRefusedReason {
+    #[serde(rename = "held")]
+    #[default]
+    Held,
+    #[serde(rename = "limit")]
+    Limit,
+    #[serde(rename = "serial")]
+    Serial,
+}
+
+/// What to show beside a hold. Both optional; other keys are ignored.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HoldRequest {
+    /// The board id the image was built for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eui: Option<Eui>,
+}
+
+/// `hold`: the organization's manager asked. `redirect`: the image's manager sent the gateway
+/// there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HoldSource {
+    #[serde(rename = "hold")]
+    #[default]
+    Hold,
+    #[serde(rename = "redirect")]
+    Redirect,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct HostKey {
     #[serde(rename = "hostKey")]
     pub host_key: SshPublicKeyLine,

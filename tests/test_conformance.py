@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from pulzros_manager import claims, console, documents, facts, mqtt, tokens, wireguard
+from pulzros_manager import claims, console, documents, facts, holds, mqtt, tokens, wireguard
 from pulzros_manager import manager as manager_mod
 
 VECTORS = Path(__file__).resolve().parent.parent / 'conformance'
@@ -321,3 +321,20 @@ def test_manager(case):
             assert r is not None, cid
             assert {k: r.get(k) for k in fields} == fields, cid
     assert w.events == case['events']
+
+
+_, HOLDS_CASES = load('holds')
+
+
+@pytest.mark.parametrize('case', HOLDS_CASES)
+def test_holds(case):
+    a = case['args']
+
+    def outcome():
+        try:
+            return {'held': holds.outcome(a['status'], a['body'].encode())}
+        except holds.Refused as e:
+            assert e.status == a['status']
+            return {'reason': e.reason, 'message': str(e)}
+
+    expect(case, {'path': lambda: holds.path(a['serial']), 'outcome': outcome}[case['fn']])

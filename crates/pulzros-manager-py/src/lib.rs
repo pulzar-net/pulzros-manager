@@ -13,7 +13,8 @@ use std::task::{Context, Poll, Waker};
 
 use ipnet::IpNet;
 use pulzros_manager::{
-    claims, console_api, console_ca, facts, lan, manager, mgmt, ssh_keys, sshca, tokens, wireguard,
+    claims, console_api, console_ca, facts, holds, lan, manager, mgmt, ssh_keys, sshca, tokens,
+    wireguard,
 };
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyRuntimeError, PyTypeError, PyValueError};
@@ -144,6 +145,20 @@ fn claims_may_spend(
         revoked,
     };
     claims::may_spend(&code, again, now)
+}
+
+#[pyfunction]
+fn holds_path(serial: &str) -> Option<String> {
+    holds::path(serial)
+}
+
+/// (held or None, reason, message).
+#[pyfunction]
+fn holds_outcome(status: u16, body: &[u8]) -> (Option<bool>, Option<String>, String) {
+    match holds::outcome(status, body) {
+        Ok(held) => (Some(held), None, String::new()),
+        Err(e) => (None, e.reason, e.message),
+    }
 }
 
 #[pyfunction]
@@ -1314,14 +1329,15 @@ mod _core {
         claims_same_commitment, claims_scan_commitment, claims_sign_hello, claims_state,
         claims_verify_hello, console_api_path, console_ca_console_name, console_redacted,
         console_reply_json, console_request_body, console_request_headers, console_session_headers,
-        console_sign_in_body, console_sign_in_outcome, facts_call, lan_announces, lan_iso_time,
-        lan_lan, manager_collect, manager_handle, manager_proved, manager_scanned, mgmt_answer_for,
-        mgmt_gateway, mgmt_is_op, mgmt_outcome, mgmt_parse_push, mgmt_parse_state, mgmt_request,
-        oui_files_needed, oui_hex, oui_join, ssh_keys_blob_of, ssh_keys_fingerprint,
-        ssh_keys_parse, ssh_keys_verify_userauth, sshca_ed25519_public, sshca_source_address,
-        tokens_verify, wireguard_check_reachable, wireguard_hub_address, wireguard_next_free,
-        wireguard_online, wireguard_parse_dump, wireguard_peer_config, wireguard_peer_set,
-        wireguard_status_for, wireguard_tunnel, wireguard_valid_public_key, wireguard_version,
+        console_sign_in_body, console_sign_in_outcome, facts_call, holds_outcome, holds_path,
+        lan_announces, lan_iso_time, lan_lan, manager_collect, manager_handle, manager_proved,
+        manager_scanned, mgmt_answer_for, mgmt_gateway, mgmt_is_op, mgmt_outcome, mgmt_parse_push,
+        mgmt_parse_state, mgmt_request, oui_files_needed, oui_hex, oui_join, ssh_keys_blob_of,
+        ssh_keys_fingerprint, ssh_keys_parse, ssh_keys_verify_userauth, sshca_ed25519_public,
+        sshca_source_address, tokens_verify, wireguard_check_reachable, wireguard_hub_address,
+        wireguard_next_free, wireguard_online, wireguard_parse_dump, wireguard_peer_config,
+        wireguard_peer_set, wireguard_status_for, wireguard_tunnel, wireguard_valid_public_key,
+        wireguard_version,
     };
 
     use pyo3::prelude::*;
