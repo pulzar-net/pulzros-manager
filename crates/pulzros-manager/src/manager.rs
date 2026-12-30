@@ -444,8 +444,9 @@ impl<S: Store, H: Hooks> Manager<S, H> {
 
         if let Some(existing) = self.store.claim(&cid).await? {
             // The first registrant wins: a different commitment is somebody
-            // else presenting this id.
-            if existing.commitment != commitment {
+            // else presenting this id. One made from a scan has 24 digits of
+            // it to compare.
+            if !claims::same_commitment(&existing.commitment, &commitment) {
                 self.note("claim.conflict", json!({"claim": short(&cid)}));
                 return Ok(error(409, "That claim id is already in use."));
             }
@@ -552,17 +553,9 @@ impl<S: Store, H: Hooks> Manager<S, H> {
         let Some(claim) = self.store.claim(&cid).await? else {
             return Ok(no_such_claim());
         };
-        let proof = claims::prove(
-            body.get("secret").and_then(Value::as_str),
-            &claim.commitment,
-            claim.source == "scan" && claim.collected_at.is_none(),
-        );
-        if !proof.ok {
+        if !self.proves(&claim, body).await? {
             self.note("claim.bad-secret", json!({"claim": short(&cid)}));
             return Ok(no_such_claim());
-        }
-        if let Some(full) = &proof.upgrade {
-            self.store.set_commitment(&cid, full).await?;
         }
         if claim.revoked {
             return Ok(no_such_claim());
@@ -673,16 +666,17 @@ impl<S: Store, H: Hooks> Manager<S, H> {
         };
         // One answer for every way of not being this gateway's live claim;
         // none of them spends the code.
-        let claim = self.store.claim(&cid).await?.filter(|c| {
-            claims::prove(
-                body.get("secret").and_then(Value::as_str),
-                &c.commitment,
-                false,
-            )
-            .ok && c.eui == eui
-                && !c.revoked
-                && (c.adopted || !c.expired)
-        });
+        let claim = match self.store.claim(&cid).await? {
+            Some(c)
+                if c.eui == eui
+                    && !c.revoked
+                    && (c.adopted || !c.expired)
+                    && self.proves(&c, body).await? =>
+            {
+                Some(c)
+            }
+            _ => None,
+        };
         let Some(claim) = claim else {
             self.note("adopt.no-claim", json!({"eui": eui}));
             return Ok(no_such_claim());
@@ -707,6 +701,21 @@ impl<S: Store, H: Hooks> Manager<S, H> {
 
     // ── an adopted gateway ──────────────────────────────────────────────────
 
+    /// Whether the body's secret is this claim's. The first proof of a claim
+    /// made from a scan completes its commitment, wherever the gateway comes
+    /// with it first: one adopted with a carried bundle never polls.
+    async fn proves(&self, claim: &Claim, body: &Map<String, Value>) -> Result<bool, Fault> {
+        let proof = claims::prove(
+            body.get("secret").and_then(Value::as_str),
+            &claim.commitment,
+            claim.source == "scan",
+        );
+        if let Some(full) = &proof.upgrade {
+            self.store.set_commitment(&claim.claim_id, full).await?;
+        }
+        Ok(proof.ok)
+    }
+
     /// The adopted claim whose secret the caller holds, or the refusal.
     ///
     /// One answer for no such claim, a wrong secret, not adopted and no
@@ -721,17 +730,8 @@ impl<S: Store, H: Hooks> Manager<S, H> {
         let Some(cid) = cid.filter(|_| !text(body.get("secret")).trim().is_empty()) else {
             return Ok(Err(error(400, "Malformed report.")));
         };
-        let claim = self.store.claim(&cid).await?;
-        let proved = claim.as_ref().is_some_and(|c| {
-            claims::prove(
-                body.get("secret").and_then(Value::as_str),
-                &c.commitment,
-                false,
-            )
-            .ok && c.adopted
-        });
-        let claim = match claim {
-            Some(c) if proved => c,
+        let claim = match self.store.claim(&cid).await? {
+            Some(c) if c.adopted && self.proves(&c, body).await? => c,
             Some(_) => {
                 self.note("claim.bad-secret", json!({"claim": short(&cid)}));
                 return Ok(Err(no_such_gateway()));

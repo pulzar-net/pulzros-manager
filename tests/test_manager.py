@@ -154,6 +154,41 @@ def test_an_offline_scan(world):
     assert store.claim(cid).commitment == commitment
 
 
+def scan(manager, store):
+    """A claim made from an offline QR and adopted, its gateway unheard of."""
+    cid, secret, commitment = claims.new_claim()
+    manager.scanned(claims.parse_qr(claims.offline_qr('https://m.example', cid, EUI, commitment, 'board')))
+    store.adopt(cid, None)
+    return cid, secret, commitment
+
+
+def test_a_scanned_gateway_registers_before_it_polls(world):
+    """It does so whenever it first has internet, with the whole commitment."""
+    store, manager, _ = world
+    cid, secret, commitment = scan(manager, store)
+    register = {'claimId': cid, 'eui': EUI}
+    assert manager.handle('claim/register', register | {'commitment': 'f' * 64})[0] == 409
+    # The QR's digits and an ending of one's own: taken, and nothing kept of it.
+    assert manager.handle('claim/register', register | {'commitment': commitment[:24] + 'f' * 40})[0] == 200
+    assert store.claim(cid).commitment == claims.scan_commitment(commitment[:24])
+    assert manager.handle('claim/register', register | {'commitment': commitment}) == \
+        (200, {'claimId': cid, 'state': 'adopted'})
+    assert manager.handle('claim/poll', {'claimId': cid, 'secret': secret})[0] == 200
+    assert store.claim(cid).commitment == commitment
+
+
+@pytest.mark.parametrize('route,body', [('report', {'facts': {}}), ('syslog', {'lines': []}), ('claim/poll', {})])
+def test_a_scanned_gateway_with_a_carried_bundle(world, route, body):
+    """Its bundle was collected for it, so its first proof may be anything."""
+    store, manager, _ = world
+    cid, secret, commitment = scan(manager, store)
+    store.collected(cid)
+    assert manager.handle(route, body | {'claimId': cid, 'secret': 'not it'})[0] == 404
+    assert store.claim(cid).commitment != commitment
+    assert manager.handle(route, body | {'claimId': cid, 'secret': secret})[0] == 200
+    assert store.claim(cid).commitment == commitment
+
+
 def test_gateway_calls_and_tunnel(world):
     store, manager, _ = world
     cid, secret = register(manager)

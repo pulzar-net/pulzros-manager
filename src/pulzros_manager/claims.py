@@ -32,7 +32,7 @@ EUI = re.compile(r'^[0-9a-f]{16}$')
 PREFIX = re.compile(r'^[0-9a-f]{24}$')
 
 # A claim made from a scanned offline QR knows only the commitment's first 24
-# hex digits; stored padded with zeros to 64 until the gateway first polls.
+# hex digits; stored padded with zeros to 64 until the gateway proves it.
 SCAN_PADDING = '0' * 40
 # After a gateway collected its bundle, how long the secret still buys it
 # again, for a gateway whose first answer was lost on a bad link. Each
@@ -78,13 +78,20 @@ def scan_commitment(prefix: str) -> str:
     return _core.claims_scan_commitment(prefix)
 
 
+def same_commitment(stored: str, presented: str) -> bool:
+    """Whether a commitment a gateway registers with is the stored one. A claim
+    made from a scan is compared by the 24 digits it has, and keeps only
+    those: registering proves nothing, so the rest waits for the secret."""
+    return _core.claims_same_commitment(stored, presented)
+
+
 @dataclass(frozen=True)
 class Proof:
     """The outcome of checking a presented secret against a stored commitment.
 
     `ok` is whether it matches. `upgrade`, when set, is the full commitment
-    to store in place of a scan's padded prefix: the first poll of a claim
-    made from a scan proves the prefix and supplies the rest.
+    to store in place of a scan's padded prefix: the gateway's first proof of
+    a claim made from a scan proves the prefix and supplies the rest.
     """
     ok: bool
     upgrade: str | None = None
@@ -93,9 +100,10 @@ class Proof:
 def prove(secret: object, stored: str, *, allow_prefix: bool = False) -> Proof:
     """Whether `secret` is the preimage of `stored`, in constant time.
 
-    allow_prefix is for a claim's poll only: a claim made from a scan stores
-    96 bits of the commitment, and the gateway's first poll proves those and
-    hands over the rest. Every other check is exact.
+    allow_prefix is for a claim made from a scan, which stores 96 bits of the
+    commitment: the gateway's first proof matches those and hands over the
+    rest. That may be a poll, or, for a gateway adopted with a carried bundle,
+    a report or its tunnel's enrolment. Store `upgrade` when it comes.
     """
     ok, upgrade = _core.claims_prove(secret if isinstance(secret, str) else None, stored, allow_prefix)
     return Proof(ok, upgrade)
