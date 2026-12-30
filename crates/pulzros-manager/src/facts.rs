@@ -39,10 +39,13 @@ pub const WORDS: &[&str] = &[
     "tunnelState",
     "tunnelVia",
     "wifiUplink",
-    "sshHostKey",
     "concentrator",
     "region",
 ];
+/// The longest `sshHostKey` kept. A longer one is null, not clipped: a
+/// clipped key is a wrong key. Room for RSA at 16384 bits.
+pub const MAX_HOST_KEY: usize = 4096;
+
 pub const FLAGS: &[&str] = &["modemPresent", "wiredUsable", "sshCa"];
 pub const PORTS: &[&str] = &["consolePort", "sshPort", "tunnelConsolePort"];
 
@@ -71,6 +74,12 @@ pub fn clean(facts: &Value) -> Map<String, Value> {
             json!(v.as_str().filter(|s| !s.is_empty()).map(|s| clip(s, 256)))
         });
     }
+    put(&mut out, f, "sshHostKey", |v| {
+        json!(
+            v.as_str()
+                .filter(|s| !s.is_empty() && s.chars().count() <= MAX_HOST_KEY)
+        )
+    });
     for key in FLAGS {
         put(&mut out, f, key, |v| json!(v.as_bool()));
     }

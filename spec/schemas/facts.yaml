@@ -98,6 +98,7 @@ $defs:
           This report is authenticated by the claim secret, a better
           introduction than trusting whatever answers first.
         type: string
+        maxLength: 4096
       sshCa:
         description: Whether sshd accepts the manager's SSH certificates naming this gateway.
         type: boolean
